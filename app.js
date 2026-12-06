@@ -1,0 +1,1031 @@
+(() => {
+  'use strict';
+
+  const bank = window.QuestionBank;
+  const byId = (id) => document.getElementById(id);
+  const ui = {
+    bankName: byId('bank-name'),
+    bankSource: byId('bank-source'),
+    bankMeta: byId('bank-meta'),
+    libraryStatus: byId('import-status'),
+    bankPicker: byId('bank-picker-view'),
+    mistakesView: byId('mistakes-view'),
+    practiceView: byId('practice-view'),
+    workspaceTitle: byId('workspace-title'),
+    bankSection: byId('bank-section'),
+    backToBanks: byId('back-to-banks'),
+    backToBanksLabel: byId('back-to-banks-label'),
+    openBankEditor: byId('open-bank-editor'),
+    openMistakes: byId('open-mistakes'),
+    showBanks: byId('show-banks'),
+    mistakesTitle: byId('mistakes-title'),
+    mistakesThreshold: byId('mistakes-threshold'),
+    reviewAllMistakes: byId('review-all-mistakes'),
+    mistakesCount: byId('mistakes-count'),
+    mistakesStatus: byId('mistakes-status'),
+    mistakesEmpty: byId('mistakes-empty'),
+    mistakesEmptyTitle: byId('mistakes-empty-title'),
+    mistakesEmptyDescription: byId('mistakes-empty-description'),
+    mistakesList: byId('mistakes-list'),
+    folderCount: byId('folder-count'),
+    bankList: byId('bank-list'),
+    bankEmpty: byId('bank-empty'),
+    bankEmptyTitle: byId('bank-empty-title'),
+    bankEmptyDescription: byId('bank-empty-description'),
+    pickerTitle: byId('picker-title'),
+    autoNext: byId('auto-next'),
+    shuffleOptions: byId('shuffle-options'),
+    shuffleQuestions: byId('shuffle-questions'),
+    reset: byId('reset-quiz'),
+    progressCount: byId('progress-count'),
+    progress: byId('quiz-progress'),
+    questionView: byId('question-view'),
+    questionType: byId('question-type'),
+    questionPosition: byId('question-position'),
+    questionTitle: byId('question-title'),
+    questionHint: byId('question-hint'),
+    questionSource: byId('question-source'),
+    mistakeStreak: byId('mistake-streak'),
+    form: byId('answer-form'),
+    options: byId('options'),
+    submit: byId('submit-answer'),
+    submitLabel: byId('submit-answer-label'),
+    attemptSaveStatus: byId('attempt-save-status'),
+    feedback: byId('feedback'),
+    feedbackTitle: byId('feedback-title'),
+    feedbackAnswer: byId('feedback-answer'),
+    feedbackExplanation: byId('feedback-explanation'),
+    feedbackExplanationStatus: byId('feedback-explanation-status'),
+    editExplanation: byId('edit-explanation'),
+    mistakeFeedback: byId('mistake-feedback'),
+    explanationDialog: byId('explanation-dialog'),
+    explanationDialogTitle: byId('explanation-dialog-title'),
+    explanationTarget: byId('explanation-target'),
+    explanationForm: byId('explanation-form'),
+    explanationDraft: byId('explanation-draft'),
+    explanationStatus: byId('explanation-status'),
+    saveExplanation: byId('save-explanation'),
+    cancelExplanation: byId('cancel-explanation'),
+    quickResult: byId('quick-result'),
+    quickAnswer: byId('quick-answer'),
+    quickMistakeFeedback: byId('quick-mistake-feedback'),
+    previous: byId('prev-question'),
+    next: byId('next-question'),
+    summary: byId('summary-view'),
+    summaryTitle: byId('summary-title'),
+    summaryScore: byId('summary-score'),
+    summaryDetail: byId('summary-detail'),
+    summaryRestart: byId('summary-restart'),
+    summaryReview: byId('summary-review'),
+  };
+
+  const SETTINGS_KEY = 'zhuti.settings';
+  const letters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+  const fileSorter = new Intl.Collator('zh-CN', { numeric: true, sensitivity: 'base' });
+  const bankCategoryExpansion = new Map();
+  const mistakeCategoryExpansion = new Map();
+  let bankQuestions = [];
+  let questions = [];
+  let attempts = [];
+  let currentIndex = 0;
+  let answeredCount = 0;
+  let requestSequence = 0;
+  let workspace = 'banks';
+  let practice = null;
+  let practiceReloading = false;
+  let mistakeThreshold = 2;
+  let explanationEdit = null;
+  let conflictedExplanation = null;
+
+  function loadSettings() {
+    try {
+      const settings = JSON.parse(window.localStorage.getItem(SETTINGS_KEY));
+      ui.autoNext.checked = settings?.autoNext === true;
+      ui.shuffleOptions.checked = settings?.shuffle === true;
+      ui.shuffleQuestions.checked = settings?.shuffleQuestions === true;
+    } catch {
+      // Practice remains usable when browser storage is unavailable.
+    }
+  }
+
+  function saveSettings() {
+    try {
+      window.localStorage.setItem(SETTINGS_KEY, JSON.stringify({
+        autoNext: ui.autoNext.checked,
+        shuffle: ui.shuffleOptions.checked,
+        shuffleQuestions: ui.shuffleQuestions.checked,
+      }));
+    } catch {
+      // The switches still apply for the lifetime of the page.
+    }
+  }
+
+  function createOrder(length, shouldShuffle) {
+    const order = Array.from({ length }, (_, index) => index);
+    if (!shouldShuffle || length < 2) return order;
+
+    for (let index = order.length - 1; index > 0; index -= 1) {
+      const otherIndex = Math.floor(Math.random() * (index + 1));
+      [order[index], order[otherIndex]] = [order[otherIndex], order[index]];
+    }
+
+    if (order.every((originalIndex, index) => originalIndex === index)) {
+      [order[0], order[1]] = [order[1], order[0]];
+    }
+    return order;
+  }
+
+  function renderProgress() {
+    ui.progress.max = questions.length;
+    ui.progress.value = answeredCount;
+    ui.progressCount.textContent = `${answeredCount} / ${questions.length} 已作答`;
+  }
+
+  function renderOptions(question, attempt) {
+    const isTrueFalse = question.type === 'true-false';
+    attempt.order ??= createOrder(question.options.length, !isTrueFalse && ui.shuffleOptions.checked);
+    ui.options.classList.toggle('is-true-false', isTrueFalse);
+    const options = document.createDocumentFragment();
+
+    attempt.order.forEach((originalIndex, displayIndex) => {
+      const label = document.createElement('label');
+      const input = document.createElement('input');
+      const option = document.createElement('span');
+      const indicator = document.createElement('span');
+
+      label.className = 'option';
+      input.type = question.correct.length > 1 ? 'checkbox' : 'radio';
+      input.name = 'answer';
+      input.value = String(originalIndex);
+      input.checked = attempt.selection.has(originalIndex);
+      input.disabled = attempt.submitted || Boolean(attempt.submission) || practiceReloading;
+      option.className = 'option-text';
+      option.textContent = question.options[originalIndex];
+      indicator.className = 'option-indicator';
+      indicator.setAttribute('aria-hidden', 'true');
+
+      if (attempt.submitted) {
+        if (question.correct.includes(originalIndex)) {
+          label.classList.add('is-correct');
+        } else if (input.checked) {
+          label.classList.add('is-incorrect');
+        }
+      }
+
+      label.append(input);
+      if (!isTrueFalse) {
+        const letter = document.createElement('span');
+        letter.className = 'option-letter';
+        letter.textContent = letters[displayIndex];
+        label.append(letter);
+      }
+      label.append(option, indicator);
+      options.append(label);
+    });
+
+    ui.options.replaceChildren(options);
+  }
+
+  function renderFeedback(question, attempt) {
+    ui.feedback.hidden = !attempt.submitted;
+    if (!attempt.submitted) return;
+
+    ui.feedback.classList.toggle('is-correct', attempt.isCorrect);
+    ui.feedback.classList.toggle('is-incorrect', !attempt.isCorrect);
+    ui.feedbackTitle.textContent = attempt.isCorrect ? '回答正确' : '回答错误';
+    ui.feedbackAnswer.textContent = describeAnswer(question, attempt);
+    setOptionalText(ui.feedbackExplanation, question.explanation);
+    setOptionalText(ui.feedbackExplanationStatus, attempt.explanationStatus);
+    ui.editExplanation.textContent = question.explanation ? '编辑解析' : '添加解析';
+    setOptionalText(ui.mistakeFeedback, describeMistakeResult(attempt.mistakeResult));
+  }
+
+  function describeAnswer(question, attempt) {
+    if (question.type === 'true-false') {
+      return `正确答案为 ${question.options[question.correct[0]]}`;
+    }
+    const correctChoices = attempt.order.flatMap((originalIndex, displayIndex) => {
+      if (!question.correct.includes(originalIndex)) return [];
+      return `${letters[displayIndex]}. ${question.options[originalIndex]}`;
+    });
+    return `正确答案为 ${correctChoices.join('、')}`;
+  }
+
+  function renderQuestion(focusTitle = false) {
+    const item = questions[currentIndex];
+    const { question } = item;
+    const attempt = attempts[currentIndex];
+    const isTrueFalse = question.type === 'true-false';
+    const multiple = question.correct.length > 1;
+
+    ui.summary.hidden = true;
+    ui.questionView.hidden = false;
+    ui.questionType.textContent = isTrueFalse ? '判断题' : (multiple ? '多选题' : '单选题');
+    ui.questionPosition.textContent = `第 ${currentIndex + 1} 题 / 共 ${questions.length} 题`;
+    ui.questionTitle.textContent = question.stem;
+    ui.questionHint.textContent = isTrueFalse
+      ? '判断题干是否正确'
+      : (multiple ? '可选择多个答案，选完后提交' : '选择 1 个答案后提交');
+    ui.questionHint.hidden = attempt.submitted;
+    setOptionalText(ui.questionSource, practice.review ? item.bankPath : '');
+    const streak = attempt.mistakeResult?.streak ?? item.streak;
+    const showStreak = practice.review && attempt.mistakeResult?.status !== 'unchanged';
+    setOptionalText(ui.mistakeStreak, showStreak ? `连续答对 ${streak} / ${mistakeThreshold} 次` : '');
+
+    renderOptions(question, attempt);
+    renderFeedback(question, attempt);
+    ui.submit.hidden = attempt.submitted;
+    ui.submitLabel.textContent = attempt.saveError ? '重试保存' : '提交答案';
+    ui.next.textContent = currentIndex === questions.length - 1 ? '查看结果' : '下一题';
+    updatePracticeControls();
+    renderAttemptStatus(attempt);
+
+    if (focusTitle) ui.questionTitle.focus();
+  }
+
+  function updatePracticeControls() {
+    const attempt = attempts[currentIndex];
+    const busy = attempt.saving || practiceReloading;
+    ui.submit.disabled = busy || attempt.submitted || attempt.selection.size === 0;
+    ui.previous.disabled = busy || currentIndex === 0;
+    ui.next.disabled = busy || !attempt.submitted;
+    ui.reset.disabled = busy;
+    ui.editExplanation.disabled = busy;
+    ui.summaryRestart.disabled = busy;
+    ui.summaryReview.disabled = busy;
+    ui.backToBanks.disabled = attempt.saving;
+  }
+
+  function setOptionalText(element, message) {
+    element.textContent = message;
+    element.hidden = !message;
+  }
+
+  function showAttemptStatus(message, isError = false) {
+    ui.attemptSaveStatus.classList.toggle('is-error', isError);
+    setOptionalText(ui.attemptSaveStatus, message);
+  }
+
+  function renderAttemptStatus(attempt) {
+    if (practiceReloading) {
+      showAttemptStatus('正在读取待复习的错题…');
+    } else if (attempt.saving) {
+      showAttemptStatus('正在保存错题记录…');
+    } else {
+      showAttemptStatus(attempt.saveError, Boolean(attempt.saveError));
+    }
+  }
+
+  function describeMistakeResult(result) {
+    switch (result?.status) {
+      case 'added': return '已加入错题本';
+      case 'reset': return '已记录到错题本，连续答对次数已清零';
+      case 'progress': return `再连续答对 ${result.threshold - result.streak} 次即可移出错题本`;
+      case 'removed': return '已从错题本移出';
+      case 'unchanged': return '这道题已从错题本移出';
+      default: return '';
+    }
+  }
+
+  function clearQuickResult() {
+    ui.quickResult.hidden = true;
+    ui.quickAnswer.textContent = '';
+    setOptionalText(ui.quickMistakeFeedback, '');
+  }
+
+  function revisitQuestion(index) {
+    currentIndex = index;
+    renderQuestion(true);
+  }
+
+  function showSummary() {
+    const correctCount = attempts.filter((attempt) => attempt.isCorrect).length;
+    ui.questionView.hidden = true;
+    ui.summary.hidden = false;
+    ui.summaryScore.textContent = `${correctCount} / ${questions.length}`;
+    ui.summaryDetail.textContent = `共完成 ${answeredCount} 道题，答错 ${answeredCount - correctCount} 道。`;
+    updatePracticeControls();
+    ui.summaryTitle.focus();
+  }
+
+  function goNext() {
+    if (!attempts[currentIndex].submitted) return;
+
+    if (currentIndex === questions.length - 1) {
+      showSummary();
+    } else {
+      revisitQuestion(currentIndex + 1);
+    }
+  }
+
+  function startPractice(items) {
+    clearQuickResult();
+    currentIndex = 0;
+    answeredCount = 0;
+    practiceReloading = false;
+    const order = createOrder(items.length, ui.shuffleQuestions.checked);
+    questions = order.map((index) => items[index]);
+    attempts = questions.map(() => ({
+      order: null,
+      selection: new Set(),
+      submitted: false,
+      isCorrect: false,
+      submission: null,
+      saving: false,
+      saveError: '',
+      mistakeResult: null,
+      explanationStatus: '',
+    }));
+    renderProgress();
+    showWorkspace('practice');
+    ui.bankName.textContent = practice.name;
+    const { bankPath } = items[0];
+    const separator = bankPath.lastIndexOf('/');
+    setOptionalText(ui.bankSource, !practice.review && separator !== -1 ? bankPath.slice(0, separator) : '');
+    ui.bankMeta.textContent = practice.review
+      ? `${items.length} 道错题 · 本轮待复习`
+      : `${items.length} 道题 · 本地文件`;
+    renderQuestion(true);
+  }
+
+  function showWorkspace(view) {
+    workspace = view;
+    const practicing = view === 'practice';
+    const reviewing = practicing && practice.review;
+    ui.bankPicker.hidden = view !== 'banks';
+    ui.mistakesView.hidden = view !== 'mistakes';
+    ui.practiceView.hidden = ui.bankSection.hidden = ui.backToBanks.hidden = ui.reset.hidden = !practicing;
+    ui.openMistakes.hidden = view !== 'banks';
+    ui.showBanks.hidden = view !== 'mistakes';
+    ui.backToBanksLabel.textContent = reviewing ? '返回错题本' : '返回题库列表';
+    ui.workspaceTitle.textContent = practicing ? (reviewing ? '错题复习' : '练习工作台') : (view === 'mistakes' ? '错题本' : '题库');
+    ui.summaryRestart.textContent = reviewing ? '继续复习' : '再练一遍';
+  }
+
+  function showLibraryStatus(message, isError = false) {
+    ui.libraryStatus.classList.toggle('is-error', isError);
+    ui.libraryStatus.textContent = message;
+  }
+
+  function showEmptyLibrary(title, description) {
+    ui.bankEmptyTitle.textContent = title;
+    ui.bankEmptyDescription.textContent = description;
+    ui.bankEmptyDescription.hidden = false;
+    ui.bankEmpty.hidden = false;
+  }
+
+  async function requestLocal(url, options = {}) {
+    let response;
+    try {
+      response = await fetch(url, { cache: 'no-store', ...options });
+    } catch {
+      throw new Error('无法连接本地刷题服务。');
+    }
+
+    if (response.ok) return response;
+    const body = await response.json().catch(() => null);
+    const error = new Error(body?.error || `本地服务返回错误（${response.status}）。`);
+    error.status = response.status;
+    throw error;
+  }
+
+  async function readBank(path, options) {
+    const response = await requestLocal(`/api/bank?path=${encodeURIComponent(path)}`, options);
+    const contents = await response.text();
+    return {
+      revision: response.headers.get('ETag'),
+      questions: bank.parse(contents, path, { allowEmpty: true }),
+    };
+  }
+
+  function questionIdentity({ stem, type, options, correct }) {
+    const normalize = (text) => text.replace(/\r\n?/g, '\n').trim();
+    const choices = options.map((option, index) =>
+      JSON.stringify([normalize(option), correct.includes(index)]));
+    return JSON.stringify([normalize(stem), type, choices.sort()]);
+  }
+
+  function findExplanationSource(item, source) {
+    if (item.sourceRevision === source.revision && source.questions[item.sourceIndex]) {
+      return item.sourceIndex;
+    }
+    const identity = questionIdentity(item.question);
+    const matches = source.questions.flatMap((question, index) =>
+      questionIdentity(question) === identity ? [index] : []);
+    if (matches.length > 1) throw new Error('原题库中有多道匹配的题。请打开原题库，在对应题目作答后编辑解析。');
+    if (matches.length === 0) throw new Error('原题库中找不到对应题目，可能已被修改或删除。');
+    return matches[0];
+  }
+
+  function showExplanationStatus(message, isError = false) {
+    ui.explanationStatus.classList.toggle('is-error', isError);
+    setOptionalText(ui.explanationStatus, message);
+  }
+
+  function updateExplanationControls(edit) {
+    ui.explanationDraft.disabled = !edit.question;
+    ui.explanationDraft.readOnly = edit.saving;
+    ui.saveExplanation.disabled = !edit.revision || edit.saving;
+    ui.cancelExplanation.disabled = edit.saving;
+  }
+
+  async function openExplanationEditor() {
+    const item = questions[currentIndex];
+    const attempt = attempts[currentIndex];
+    if (!attempt?.submitted || practiceReloading || ui.explanationDialog.open) return;
+
+    explanationEdit?.controller.abort();
+    const controller = new AbortController();
+    const edit = { item, attempt, controller, saving: false };
+    const savedDraft = conflictedExplanation?.item === item ? conflictedExplanation.draft : undefined;
+    conflictedExplanation = null;
+    explanationEdit = edit;
+    ui.explanationDialogTitle.textContent = item.question.explanation ? '编辑解析' : '添加解析';
+    ui.explanationTarget.textContent = `题库/${item.bankPath}`;
+    ui.explanationDraft.value = savedDraft ?? item.question.explanation;
+    showExplanationStatus('正在读取原题库…');
+    updateExplanationControls(edit);
+    ui.explanationDialog.showModal();
+
+    const timeout = window.setTimeout(() => controller.abort(), 12000);
+    try {
+      const source = await readBank(item.bankPath, { signal: controller.signal });
+      if (explanationEdit !== edit || !ui.explanationDialog.open) return;
+      if (!source.revision) throw new Error('请重新启动本地刷题服务。');
+      edit.index = findExplanationSource(item, source);
+      edit.question = source.questions[edit.index];
+      edit.revision = source.revision;
+      ui.explanationDialogTitle.textContent = edit.question.explanation ? '编辑解析' : '添加解析';
+      ui.explanationDraft.value = savedDraft ?? edit.question.explanation;
+      showExplanationStatus(savedDraft === undefined ? '' : '已恢复草稿，请确认后保存。');
+      updateExplanationControls(edit);
+      ui.explanationDraft.focus();
+    } catch (error) {
+      if (explanationEdit !== edit || !ui.explanationDialog.open) return;
+      if (savedDraft !== undefined) conflictedExplanation = { item, draft: savedDraft };
+      let message = error.message;
+      if (controller.signal.aborted) message = '读取原题库超时。请关闭窗口后重试。';
+      if (error.status === 404) message = '找不到原题库，请检查文件是否已移走或改名。';
+      showExplanationStatus(message, true);
+    } finally {
+      window.clearTimeout(timeout);
+    }
+  }
+
+  async function saveExplanation(event) {
+    event.preventDefault();
+    const edit = explanationEdit;
+    if (!edit?.revision || edit.saving) return;
+    const { item, attempt, index, question, revision } = edit;
+    const explanation = ui.explanationDraft.value.trim();
+    const controller = new AbortController();
+    const timeout = window.setTimeout(() => controller.abort(), 12000);
+    edit.saving = true;
+    showExplanationStatus('正在保存解析…');
+    updateExplanationControls(edit);
+
+    let result;
+    try {
+      const response = await requestLocal('/api/banks/explanation', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ path: item.bankPath, index, question, revision, explanation }),
+        signal: controller.signal,
+      });
+      result = await response.json();
+    } catch (error) {
+      let message = controller.signal.aborted ? '保存解析超时，请重试。' : error.message;
+      if (error.status === 409) {
+        edit.revision = '';
+        conflictedExplanation = { item, draft: ui.explanationDraft.value };
+        message = `${message} 关闭后重新打开可读取最新题库，当前草稿会保留。`;
+      }
+      showExplanationStatus(message, true);
+      return;
+    } finally {
+      window.clearTimeout(timeout);
+      edit.saving = false;
+      updateExplanationControls(edit);
+    }
+
+    for (const cached of bankQuestions) {
+      if (cached.bankPath !== item.bankPath || cached.sourceRevision !== revision) continue;
+      cached.sourceRevision = result.revision;
+      if (cached.sourceIndex === index) cached.question.explanation = result.explanation;
+    }
+    item.sourceRevision = result.revision;
+    item.sourceIndex = index;
+    item.question.explanation = result.explanation;
+    attempt.explanationStatus = result.warning || (result.explanation ? '解析已保存。' : '解析已清除。');
+    renderFeedback(item.question, attempt);
+    ui.explanationDialog.close();
+  }
+
+  function categoryFromPath(path) {
+    const separator = path.indexOf('/');
+    return separator === -1 ? '' : path.slice(0, separator);
+  }
+
+  function categoryLabel(category) {
+    return category || '未分类（根目录）';
+  }
+
+  function groupByCategory(banks) {
+    const groups = new Map();
+    for (const bank of banks) {
+      const category = categoryFromPath(bank.path);
+      if (!groups.has(category)) groups.set(category, []);
+      groups.get(category).push(bank);
+    }
+    for (const entries of groups.values()) {
+      entries.sort((left, right) => fileSorter.compare(left.path, right.path));
+    }
+    return [...groups].sort(([left], [right]) => fileSorter.compare(left, right));
+  }
+
+  function renderCategories(container, groups, expansion, renderEntry, reviewing = false) {
+    const categories = document.createDocumentFragment();
+    groups.forEach(([category, banks], index) => {
+      const group = document.createElement('li');
+      const heading = document.createElement('div');
+      const toggle = document.createElement('button');
+      const folder = document.createElement('span');
+      const label = document.createElement('span');
+      const total = document.createElement('span');
+      const indicator = document.createElement('span');
+      const items = document.createElement('ul');
+      const title = categoryLabel(category);
+
+      group.className = 'category-group';
+      group.dataset.category = category;
+      heading.className = 'category-heading';
+      toggle.className = 'category-toggle';
+      toggle.type = 'button';
+      folder.className = 'category-folder';
+      folder.setAttribute('aria-hidden', 'true');
+      label.className = 'category-label';
+      label.textContent = title;
+      total.className = 'category-total';
+      total.textContent = reviewing
+        ? `${banks.reduce((count, bank) => count + bank.count, 0)} 道错题`
+        : `${banks.length} 套题`;
+      indicator.className = 'category-indicator';
+      indicator.setAttribute('aria-hidden', 'true');
+      items.className = 'category-items';
+      items.id = `${container.id}-category-${index}`;
+      toggle.setAttribute('aria-controls', items.id);
+
+      function setExpanded(expanded) {
+        toggle.setAttribute('aria-expanded', String(expanded));
+        items.hidden = !expanded;
+      }
+
+      setExpanded(expansion.get(category) ?? (groups.length === 1));
+      toggle.addEventListener('click', () => {
+        const expanded = items.hidden;
+        expansion.set(category, expanded);
+        setExpanded(expanded);
+      });
+      toggle.append(folder, label, total, indicator);
+      heading.append(toggle);
+
+      if (reviewing) {
+        const review = document.createElement('button');
+        review.className = 'button navigation-button category-review';
+        review.type = 'button';
+        review.textContent = '重刷本分类';
+        review.setAttribute('aria-label', `重刷「${title}」分类的错题`);
+        review.addEventListener('click', () => openMistakePractice({ kind: 'category', category }));
+        heading.append(review);
+      }
+      for (const bank of banks) items.append(renderEntry(bank));
+      group.append(heading, items);
+      categories.append(group);
+    });
+    container.replaceChildren(categories);
+  }
+
+  function renderBankEntry(file) {
+    const entry = document.createElement('li');
+    const button = document.createElement('button');
+    const info = document.createElement('span');
+    const name = document.createElement('span');
+    const path = document.createElement('span');
+    const format = document.createElement('span');
+    const subdirectory = file.path.split('/').slice(1, -1).join('/');
+
+    entry.className = 'bank-entry';
+    button.className = 'bank-entry-button';
+    button.type = 'button';
+    info.className = 'bank-entry-info';
+    name.className = 'bank-entry-name';
+    name.textContent = file.name;
+    path.className = 'bank-entry-path';
+    path.hidden = !subdirectory;
+    path.textContent = subdirectory;
+    format.className = 'bank-entry-format';
+    format.textContent = file.name.split('.').at(-1).toUpperCase();
+
+    button.addEventListener('click', () => openBank(file));
+    info.append(name, path);
+    button.append(info, format);
+    entry.append(button);
+    if (editor) {
+      const addQuestion = document.createElement('button');
+      addQuestion.className = 'button bank-add-question';
+      addQuestion.type = 'button';
+      addQuestion.textContent = '添加题目';
+      addQuestion.setAttribute('aria-label', `添加题目至 ${file.path}`);
+      addQuestion.addEventListener('click', () => editor.openQuestion(file));
+      entry.classList.add('bank-entry-editable');
+      entry.append(addQuestion);
+    }
+    return entry;
+  }
+
+  function renderBankList(files) {
+    const groups = groupByCategory(files);
+    const directories = new Set(files.map(({ path }) => path.split('/').slice(0, -1).join('/')).filter(Boolean));
+    editor?.setDirectories([...directories].sort(fileSorter.compare));
+    ui.folderCount.textContent = `${groups.length} 个分类 · ${files.length} 套题`;
+    renderCategories(ui.bankList, groups, bankCategoryExpansion, renderBankEntry);
+    ui.bankList.hidden = files.length === 0;
+    if (files.length === 0) {
+      showEmptyLibrary('题库目录为空', '点击「新建题库」，或将 CSV 或 JSON 文件放入「题库」目录后刷新。');
+    }
+  }
+
+  async function loadLibrary() {
+    const sequence = ++requestSequence;
+    ui.bankList.hidden = true;
+    ui.bankEmpty.hidden = true;
+    ui.folderCount.textContent = '';
+
+    if (window.location.protocol === 'file:') {
+      showEmptyLibrary('请从本地启动器打开', '双击软件目录里的「启动刷题.command」，浏览器会自动显示题库列表。');
+      return;
+    }
+
+    showLibraryStatus('正在读取题库列表…');
+    try {
+      const response = await requestLocal('/api/banks');
+      const { banks } = await response.json();
+      if (sequence !== requestSequence) return;
+      renderBankList(banks);
+      showLibraryStatus('');
+    } catch (error) {
+      if (sequence !== requestSequence) return;
+      showLibraryStatus(error.message, true);
+      showEmptyLibrary('无法显示题库', '请确认本地刷题服务正在运行，然后刷新页面。');
+    }
+  }
+
+  async function openBank(file) {
+    const sequence = ++requestSequence;
+    showLibraryStatus(`正在读取 ${file.name}…`);
+
+    let source;
+    try {
+      source = await readBank(file.path);
+    } catch (error) {
+      if (sequence !== requestSequence) return;
+      showLibraryStatus(`无法读取 ${file.name}。${error.message}`, true);
+      return;
+    }
+
+    if (sequence !== requestSequence) return;
+    const { questions: imported, revision: sourceRevision } = source;
+    if (imported.length === 0) {
+      showLibraryStatus(`${file.name} 还没有题目，可点击「添加题目」。`);
+      return;
+    }
+    const bankPath = file.path;
+    bankQuestions = imported.map((question, sourceIndex) => ({ bankPath, question, sourceIndex, sourceRevision }));
+    practice = { name: bankDisplayName(bankPath), review: false };
+    showLibraryStatus('');
+    startPractice(bankQuestions);
+  }
+
+  function bankDisplayName(bankPath) {
+    const fileName = bankPath.split('/').at(-1);
+    return fileName.replace(/\.(csv|json)$/i, '') || fileName;
+  }
+
+  function showMistakesStatus(message, isError = false) {
+    ui.mistakesStatus.classList.toggle('is-error', isError);
+    ui.mistakesStatus.textContent = message;
+  }
+
+  async function readMistakes() {
+    const response = await requestLocal('/api/mistakes');
+    return response.json();
+  }
+
+  function renderMistakeGroup({ path: bankPath, count }) {
+    const entry = document.createElement('li');
+    const info = document.createElement('span');
+    const name = document.createElement('span');
+    const path = document.createElement('span');
+    const actions = document.createElement('span');
+    const total = document.createElement('span');
+    const button = document.createElement('button');
+
+    entry.className = 'mistake-bank-entry';
+    info.className = 'mistake-bank-info';
+    name.className = 'mistake-bank-name';
+    name.textContent = bankDisplayName(bankPath);
+    path.className = 'mistake-bank-path';
+    path.textContent = bankPath;
+    actions.className = 'mistake-bank-actions';
+    total.className = 'mistake-bank-count';
+    total.textContent = `${count} 道错题`;
+    button.className = 'button navigation-button mistake-bank-start';
+    button.type = 'button';
+    button.textContent = '重刷此题库';
+    button.setAttribute('aria-label', `重刷 ${bankPath} 的错题`);
+    button.addEventListener('click', () => openMistakePractice({ kind: 'bank', bankPath }));
+    info.append(name, path);
+    actions.append(total, button);
+    entry.append(info, actions);
+    return entry;
+  }
+
+  function renderMistakeBook({ items, threshold }) {
+    mistakeThreshold = threshold;
+    ui.mistakesThreshold.textContent = threshold;
+    ui.reviewAllMistakes.disabled = items.length === 0;
+    ui.mistakesEmpty.hidden = items.length > 0;
+    ui.mistakesEmptyTitle.textContent = '暂无待复习的错题';
+    ui.mistakesEmptyDescription.textContent = '练习中答错的题目会自动收录在这里。';
+    ui.mistakesList.hidden = items.length === 0;
+
+    const counts = new Map();
+    for (const { bankPath } of items) {
+      counts.set(bankPath, (counts.get(bankPath) ?? 0) + 1);
+    }
+    const groups = groupByCategory(Array.from(counts, ([path, count]) => ({ path, count })));
+    ui.mistakesCount.textContent = `${groups.length} 个分类 · ${items.length} 道错题`;
+    renderCategories(ui.mistakesList, groups, mistakeCategoryExpansion, renderMistakeGroup, true);
+  }
+
+  async function openMistakeBook() {
+    const sequence = ++requestSequence;
+    practiceReloading = false;
+    showWorkspace('mistakes');
+    ui.mistakesTitle.focus();
+    ui.mistakesEmpty.hidden = true;
+    ui.mistakesList.hidden = true;
+    ui.reviewAllMistakes.disabled = true;
+    ui.mistakesCount.textContent = '';
+    showMistakesStatus('正在读取错题本…');
+    try {
+      const contents = await readMistakes();
+      if (sequence !== requestSequence) return;
+      renderMistakeBook(contents);
+      showMistakesStatus('');
+    } catch (error) {
+      if (sequence !== requestSequence) return;
+      showMistakesStatus(error.message, true);
+      ui.mistakesEmptyTitle.textContent = '错题本暂时无法读取';
+      ui.mistakesEmptyDescription.textContent = '返回题库后重新打开错题本即可重试。';
+      ui.mistakesEmpty.hidden = false;
+    }
+  }
+
+  function matchesReviewScope(item, scope) {
+    if (scope.kind === 'bank') return item.bankPath === scope.bankPath;
+    return scope.kind === 'all' || categoryFromPath(item.bankPath) === scope.category;
+  }
+
+  function reviewScopeName(scope) {
+    if (scope.kind === 'bank') return bankDisplayName(scope.bankPath);
+    if (scope.kind === 'category') return `${categoryLabel(scope.category)}错题`;
+    return '全部错题';
+  }
+
+  async function openMistakePractice(scope) {
+    const sequence = ++requestSequence;
+    const restarting = workspace === 'practice';
+    if (restarting) {
+      practiceReloading = true;
+      if (ui.questionView.hidden) {
+        updatePracticeControls();
+        showAttemptStatus('正在读取待复习的错题…');
+      } else {
+        renderQuestion();
+      }
+    } else {
+      showMistakesStatus('正在读取待复习的错题…');
+    }
+
+    let contents;
+    try {
+      contents = await readMistakes();
+    } catch (error) {
+      if (sequence !== requestSequence) return;
+      practiceReloading = false;
+      if (restarting) {
+        if (ui.questionView.hidden) updatePracticeControls();
+        else renderQuestion();
+        showAttemptStatus(error.message, true);
+      } else {
+        showMistakesStatus(error.message, true);
+      }
+      return;
+    }
+    if (sequence !== requestSequence) return;
+    practiceReloading = false;
+    mistakeThreshold = contents.threshold;
+    const items = contents.items.filter((item) => matchesReviewScope(item, scope));
+    if (items.length === 0) {
+      showWorkspace('mistakes');
+      renderMistakeBook(contents);
+      showMistakesStatus('所选范围已没有待复习的错题。');
+      ui.mistakesTitle.focus();
+      return;
+    }
+    practice = { name: reviewScopeName(scope), reviewScope: scope, review: true };
+    showMistakesStatus('');
+    startPractice(items);
+  }
+
+  function restartPractice() {
+    if (practice.review) return openMistakePractice(practice.reviewScope);
+    startPractice(bankQuestions);
+  }
+
+  function backToBankPicker() {
+    clearQuickResult();
+    showWorkspace('banks');
+    ui.pickerTitle.focus();
+    loadLibrary();
+  }
+
+  async function recordMistakeAttempt(submission) {
+    const controller = new AbortController();
+    const timeout = window.setTimeout(() => controller.abort(), 12000);
+    try {
+      const response = await requestLocal('/api/mistakes/attempt', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(submission),
+        signal: controller.signal,
+      });
+      return await response.json();
+    } catch (error) {
+      if (controller.signal.aborted) throw new Error('保存超时，请重试保存。');
+      throw error;
+    } finally {
+      window.clearTimeout(timeout);
+    }
+  }
+
+  function finishSubmission(question, attempt, isCorrect) {
+    clearQuickResult();
+    showAttemptStatus('');
+    attempt.submitted = true;
+    attempt.isCorrect = isCorrect;
+    answeredCount += 1;
+    renderProgress();
+
+    if (ui.autoNext.checked && attempt.isCorrect) {
+      ui.quickAnswer.textContent = describeAnswer(question, attempt);
+      setOptionalText(ui.quickMistakeFeedback, describeMistakeResult(attempt.mistakeResult));
+      ui.quickResult.hidden = false;
+      goNext();
+      return;
+    }
+
+    renderQuestion();
+    ui.feedback.tabIndex = -1;
+    ui.feedback.focus();
+  }
+
+  ui.options.addEventListener('change', ({ target }) => {
+    const attempt = attempts[currentIndex];
+    if (attempt.submitted || attempt.submission || practiceReloading) return;
+
+    const originalIndex = Number(target.value);
+    if (target.type === 'radio') attempt.selection.clear();
+    if (target.checked) {
+      attempt.selection.add(originalIndex);
+    } else {
+      attempt.selection.delete(originalIndex);
+    }
+    ui.submit.disabled = attempt.selection.size === 0;
+  });
+
+  ui.form.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const { bankPath, question } = questions[currentIndex];
+    const attempt = attempts[currentIndex];
+    if (attempt.submitted || attempt.saving || practiceReloading || attempt.selection.size === 0) return;
+    const isCorrect = attempt.selection.size === question.correct.length
+      && question.correct.every((index) => attempt.selection.has(index));
+
+    if (isCorrect && !practice.review) {
+      finishSubmission(question, attempt, true);
+      return;
+    }
+
+    attempt.submission ??= { attemptId: window.crypto.randomUUID(), bankPath, question, isCorrect, review: practice.review };
+    attempt.saving = true;
+    attempt.saveError = '';
+    renderQuestion();
+    try {
+      attempt.mistakeResult = await recordMistakeAttempt(attempt.submission);
+    } catch (error) {
+      attempt.saveError = `错题记录保存失败。 ${error.message}`;
+    }
+    attempt.saving = false;
+
+    if (workspace !== 'practice' || attempts[currentIndex] !== attempt) return;
+    if (attempt.saveError) {
+      renderQuestion();
+      ui.submit.focus();
+      return;
+    }
+    mistakeThreshold = attempt.mistakeResult.threshold;
+    finishSubmission(question, attempt, isCorrect);
+  });
+
+  ui.autoNext.addEventListener('change', saveSettings);
+  ui.shuffleQuestions.addEventListener('change', saveSettings);
+  ui.shuffleOptions.addEventListener('change', () => {
+    saveSettings();
+    for (const attempt of attempts) {
+      if (!attempt.submitted && !attempt.submission) attempt.order = null;
+    }
+    if (!ui.practiceView.hidden && !ui.questionView.hidden && !attempts[currentIndex].submitted) {
+      renderQuestion();
+    }
+  });
+
+  ui.editExplanation.addEventListener('click', openExplanationEditor);
+  ui.explanationForm.addEventListener('submit', saveExplanation);
+  ui.explanationDraft.addEventListener('input', () => {
+    if (conflictedExplanation && conflictedExplanation.item === explanationEdit?.item) {
+      conflictedExplanation.draft = ui.explanationDraft.value;
+    }
+  });
+  ui.cancelExplanation.addEventListener('click', () => {
+    if (!explanationEdit?.saving) ui.explanationDialog.close();
+  });
+  ui.explanationDialog.addEventListener('cancel', (event) => {
+    if (explanationEdit?.saving) event.preventDefault();
+  });
+  ui.explanationDialog.addEventListener('close', () => {
+    if (ui.explanationDialog.open) return;
+    const edit = explanationEdit;
+    edit?.controller.abort();
+    explanationEdit = null;
+    if (workspace === 'practice' && attempts[currentIndex] === edit?.attempt) {
+      ui.editExplanation.focus();
+    }
+  });
+
+  const editor = window.BankEditor?.create({
+    requestLocal,
+    onBankCreated(file) {
+      bankCategoryExpansion.set(categoryFromPath(file.path), true);
+      loadLibrary();
+    },
+    onQuestionAdded(file) {
+      showLibraryStatus(`已向 ${file.name} 添加题目。`);
+    },
+  });
+  if (ui.openBankEditor) {
+    if (editor && window.location.protocol !== 'file:') {
+      ui.openBankEditor.addEventListener('click', editor.openCreate);
+    } else {
+      ui.openBankEditor.hidden = true;
+    }
+  }
+
+  ui.openMistakes.addEventListener('click', openMistakeBook);
+  ui.showBanks.addEventListener('click', backToBankPicker);
+  ui.reviewAllMistakes.addEventListener('click', () => openMistakePractice({ kind: 'all' }));
+  ui.backToBanks.addEventListener('click', () => {
+    if (practice.review) openMistakeBook();
+    else backToBankPicker();
+  });
+  ui.previous.addEventListener('click', () => {
+    if (currentIndex === 0) return;
+    clearQuickResult();
+    revisitQuestion(currentIndex - 1);
+  });
+  ui.next.addEventListener('click', () => {
+    clearQuickResult();
+    goNext();
+  });
+  ui.reset.addEventListener('click', restartPractice);
+  ui.summaryRestart.addEventListener('click', restartPractice);
+  ui.summaryReview.addEventListener('click', () => {
+    clearQuickResult();
+    revisitQuestion(0);
+  });
+
+  loadSettings();
+  showWorkspace('banks');
+  loadLibrary();
+})();

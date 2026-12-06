@@ -1,0 +1,13 @@
+# Local documentation, configuration, and study data
+/docs/
+/config.json
+/data/
+题库/
+错题本/
+.zhuti/
+
+# macOS and Python artifacts
+.DS_Store
+__pycache__/
+*.py[cod]
+.venv/

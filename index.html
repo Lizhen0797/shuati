@@ -1,0 +1,337 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="用本机题库逐题练习，并集中复习做错的题。">
+  <title>逐题 · 本地题库练习</title>
+  <link rel="stylesheet" href="styles.css">
+  <script src="question-bank.js" defer></script>
+  <script src="bank-editor.js" defer></script>
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <svg class="icon-library" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="icon-book" viewBox="0 0 24 24">
+      <path d="M12 6.5a6.5 6.5 0 0 0-7-1.4L3 6v13l2-.9a6.5 6.5 0 0 1 7 1.4 6.5 6.5 0 0 1 7-1.4l2 .9V6l-2-.9a6.5 6.5 0 0 0-7 1.4Z"/>
+      <path d="M12 6.5v13M6.5 9l2.4.7M15.1 9.7l2.4-.7"/>
+    </symbol>
+    <symbol id="icon-file" viewBox="0 0 24 24">
+      <path d="M13 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V10Z"/>
+      <path d="M13 3v7h7M8 14h8M8 17h6"/>
+    </symbol>
+    <symbol id="icon-folder" viewBox="0 0 24 24">
+      <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2ZM3 11h18"/>
+    </symbol>
+    <symbol id="icon-lock" viewBox="0 0 24 24">
+      <rect x="5" y="10" width="14" height="11" rx="2"/>
+      <path d="M8 10V7a4 4 0 1 1 8 0v3m-4 5v2"/>
+    </symbol>
+    <symbol id="icon-workspace" viewBox="0 0 24 24">
+      <rect x="3" y="5" width="18" height="14" rx="2"/>
+      <path d="M8 5v14m4-10h5m-5 4h3"/>
+    </symbol>
+    <symbol id="icon-reset" viewBox="0 0 24 24">
+      <path d="M3 10a9 9 0 1 1 2 8m-2-8V5m0 5h5"/>
+    </symbol>
+    <symbol id="icon-check" viewBox="0 0 24 24">
+      <path d="m5 12 4 4L19 6"/>
+    </symbol>
+    <symbol id="icon-mistakes" viewBox="0 0 24 24">
+      <path d="M5 5a2 2 0 0 1 2-2h12v18H7a2 2 0 0 1-2-2Zm0 13a2 2 0 0 1 2-2h12M9 7h6m-6 4h4"/>
+    </symbol>
+    <symbol id="icon-add" viewBox="0 0 24 24">
+      <path d="M12 5v14M5 12h14"/>
+    </symbol>
+  </svg>
+
+  <div class="app-shell">
+    <aside class="sidebar" aria-label="题库与练习设置">
+      <header class="brand">
+        <div class="brand-mark"><svg class="icon" aria-hidden="true"><use href="#icon-book"/></svg></div>
+        <div>
+          <div class="brand-name">逐题</div>
+          <div class="brand-caption">本地题库练习</div>
+        </div>
+      </header>
+
+      <section id="bank-section" class="bank-section" aria-labelledby="bank-heading" hidden>
+        <h2 id="bank-heading" class="side-heading">当前题库</h2>
+        <div class="bank-card">
+          <div class="bank-icon"><svg class="icon" aria-hidden="true"><use href="#icon-file"/></svg></div>
+          <div class="bank-info">
+            <div id="bank-name"></div>
+            <div id="bank-source" hidden></div>
+            <div id="bank-meta"></div>
+          </div>
+        </div>
+        <button id="back-to-banks" class="button back-button" type="button">
+          <svg class="icon" aria-hidden="true"><use href="#icon-folder"/></svg>
+          <span id="back-to-banks-label">返回题库列表</span>
+        </button>
+      </section>
+
+      <section id="settings-section" class="settings-section" aria-labelledby="settings-heading">
+        <h2 id="settings-heading" class="side-heading">练习设置</h2>
+        <div class="settings-list">
+          <label class="setting">
+            <span class="setting-copy">
+              <span id="auto-label" class="setting-label">自动下一题</span>
+              <span id="auto-description" class="setting-description">答对时立即继续</span>
+            </span>
+            <input id="auto-next" class="visually-hidden" type="checkbox" role="switch" aria-labelledby="auto-label" aria-describedby="auto-description">
+            <span class="switch-track" aria-hidden="true"></span>
+          </label>
+          <label class="setting">
+            <span class="setting-copy">
+              <span id="shuffle-questions-label" class="setting-label">题目乱序</span>
+              <span id="shuffle-questions-description" class="setting-description">新一轮开始时生效</span>
+            </span>
+            <input id="shuffle-questions" class="visually-hidden" type="checkbox" role="switch" aria-labelledby="shuffle-questions-label" aria-describedby="shuffle-questions-description">
+            <span class="switch-track" aria-hidden="true"></span>
+          </label>
+          <label class="setting">
+            <span class="setting-copy">
+              <span id="shuffle-label" class="setting-label">选项乱序</span>
+              <span id="shuffle-description" class="setting-description">打乱选择题选项</span>
+            </span>
+            <input id="shuffle-options" class="visually-hidden" type="checkbox" role="switch" aria-labelledby="shuffle-label" aria-describedby="shuffle-description">
+            <span class="switch-track" aria-hidden="true"></span>
+          </label>
+        </div>
+      </section>
+
+      <footer class="privacy-note">
+        <svg class="icon" aria-hidden="true"><use href="#icon-lock"/></svg>
+        题库文件保存在这台设备
+      </footer>
+    </aside>
+
+    <main class="workspace">
+      <header class="topbar">
+        <div class="workspace-title">
+          <svg class="icon" aria-hidden="true"><use href="#icon-workspace"/></svg>
+          <span id="workspace-title">题库</span>
+        </div>
+        <button id="open-mistakes" class="button reset-button mistakes-link" type="button">
+          <svg class="icon" aria-hidden="true"><use href="#icon-mistakes"/></svg>
+          错题本
+        </button>
+        <button id="show-banks" class="button reset-button" type="button" hidden>
+          <svg class="icon" aria-hidden="true"><use href="#icon-folder"/></svg>
+          返回题库
+        </button>
+        <button id="reset-quiz" class="button reset-button" type="button" hidden>
+          <svg class="icon" aria-hidden="true"><use href="#icon-reset"/></svg>
+          重新练习
+        </button>
+      </header>
+
+      <section id="bank-picker-view" class="practice" aria-labelledby="picker-title">
+        <div class="picker-header library-header">
+          <div>
+            <h1 id="picker-title" tabindex="-1">我的题库</h1>
+            <p class="picker-description">「题库」目录里的 CSV 和 JSON 文件按首层文件夹分组。</p>
+          </div>
+          <button id="open-bank-editor" class="button primary-button" type="button">
+            <svg class="icon" aria-hidden="true"><use href="#icon-add"/></svg>
+            新建题库
+          </button>
+        </div>
+
+        <section class="question-card folder-card" aria-labelledby="folder-name">
+          <header class="folder-header">
+            <h2 id="folder-name">题库分类</h2>
+            <span id="folder-count"></span>
+          </header>
+          <div id="import-status" role="status"></div>
+          <div id="bank-empty" class="bank-empty">
+            <div class="empty-icon"><svg class="icon" aria-hidden="true"><use href="#icon-folder"/></svg></div>
+            <h3 id="bank-empty-title">正在加载题库…</h3>
+            <p id="bank-empty-description" hidden></p>
+          </div>
+          <ul id="bank-list" class="bank-list" hidden></ul>
+        </section>
+        <noscript><p class="noscript-message">请在浏览器中启用 JavaScript 以加载题库和作答。</p></noscript>
+      </section>
+
+      <section id="mistakes-view" class="practice" aria-labelledby="mistakes-title" hidden>
+        <div class="picker-header mistakes-header">
+          <div>
+            <h1 id="mistakes-title" tabindex="-1">错题本</h1>
+            <p class="picker-description">在错题复习中连续答对 <strong id="mistakes-threshold">2</strong> 次自动移出。再次答错后重新计数。</p>
+          </div>
+          <button id="review-all-mistakes" class="button primary-button" type="button" disabled>重刷全部错题</button>
+        </div>
+
+        <section class="question-card" aria-labelledby="mistakes-list-heading">
+          <header class="folder-header">
+            <h2 id="mistakes-list-heading">按分类复习</h2>
+            <span id="mistakes-count"></span>
+          </header>
+          <div id="mistakes-status" role="status"></div>
+          <div id="mistakes-empty" class="bank-empty" hidden>
+            <div class="empty-icon"><svg class="icon" aria-hidden="true"><use href="#icon-mistakes"/></svg></div>
+            <h3 id="mistakes-empty-title">暂无错题</h3>
+            <p id="mistakes-empty-description">练习中答错的题目会自动收录在这里。</p>
+          </div>
+          <ul id="mistakes-list" class="bank-list" hidden></ul>
+        </section>
+      </section>
+
+      <div id="practice-view" class="practice" hidden>
+        <section class="progress-section" aria-labelledby="progress-label">
+          <div class="progress-heading">
+            <h2 id="progress-label">练习进度</h2>
+            <span id="progress-count"></span>
+          </div>
+          <progress id="quiz-progress" aria-labelledby="progress-label" value="0" max="1"></progress>
+        </section>
+
+        <div id="quick-result" class="quick-result" role="status" hidden>
+          <svg class="icon" aria-hidden="true"><use href="#icon-check"/></svg>
+          <div>
+            <strong>上一题答对</strong><span id="quick-answer"></span>
+            <p id="quick-mistake-feedback" hidden></p>
+          </div>
+        </div>
+
+        <p id="attempt-save-status" role="status" hidden></p>
+
+        <div id="question-view">
+          <article class="question-card" aria-labelledby="question-title">
+            <div class="question-body">
+              <div class="question-meta">
+                <span id="question-type" class="question-type"></span>
+                <span id="question-position"></span>
+                <span id="mistake-streak" hidden></span>
+              </div>
+              <p id="question-source" hidden></p>
+              <h1 id="question-title" tabindex="-1"></h1>
+              <p id="question-hint"></p>
+              <form id="answer-form" aria-labelledby="question-title" aria-describedby="question-hint">
+                <div id="options" class="options"></div>
+              </form>
+              <div id="feedback" class="feedback" hidden>
+                <div role="status">
+                  <p id="feedback-title"></p>
+                  <p id="feedback-answer"></p>
+                  <p id="feedback-explanation" hidden></p>
+                  <p id="mistake-feedback" hidden></p>
+                </div>
+                <div class="feedback-actions">
+                  <button id="edit-explanation" class="button navigation-button" type="button" aria-haspopup="dialog">添加解析</button>
+                  <p id="feedback-explanation-status" role="status" hidden></p>
+                </div>
+              </div>
+            </div>
+            <div class="card-footer">
+              <button id="submit-answer" class="button primary-button" type="submit" form="answer-form" disabled>
+                <svg class="icon" aria-hidden="true"><use href="#icon-check"/></svg>
+                <span id="submit-answer-label">提交答案</span>
+              </button>
+            </div>
+          </article>
+
+          <nav class="question-navigation" aria-label="题目导航">
+            <button id="prev-question" class="button navigation-button" type="button" disabled>上一题</button>
+            <button id="next-question" class="button navigation-button" type="button" disabled>下一题</button>
+          </nav>
+        </div>
+
+        <section id="summary-view" class="question-card summary-card" aria-labelledby="summary-title" hidden>
+          <div class="summary-icon"><svg class="icon" aria-hidden="true"><use href="#icon-check"/></svg></div>
+          <h1 id="summary-title" tabindex="-1">练习完成</h1>
+          <div class="summary-score"><strong id="summary-score"></strong><span>答对题数</span></div>
+          <p id="summary-detail"></p>
+          <div class="summary-actions">
+            <button id="summary-review" class="button navigation-button" type="button">回看作答</button>
+            <button id="summary-restart" class="button primary-button" type="button">再练一遍</button>
+          </div>
+        </section>
+
+      </div>
+    </main>
+  </div>
+
+  <dialog id="bank-editor-dialog" class="bank-editor-dialog" aria-labelledby="bank-editor-title">
+    <header class="editor-header">
+      <h2 id="bank-editor-title"></h2>
+      <p id="bank-editor-target" hidden></p>
+    </header>
+    <p id="bank-editor-status" class="editor-status" role="status" hidden></p>
+
+    <form id="create-bank-form" class="editor-form" hidden>
+      <label class="editor-field" for="bank-draft-name">
+        <span>题库名称</span>
+        <input id="bank-draft-name" type="text" placeholder="例如 第一套题" required>
+      </label>
+      <label class="editor-field" for="bank-draft-directory">
+        <span>分类目录 <span class="editor-optional">可选</span></span>
+        <input id="bank-draft-directory" type="text" list="bank-editor-directories" placeholder="例如 数据结构/进阶">
+        <datalist id="bank-editor-directories"></datalist>
+      </label>
+      <label class="editor-field" for="bank-draft-format">
+        <span>文件格式</span>
+        <select id="bank-draft-format">
+          <option value="csv">CSV</option>
+          <option value="json">JSON</option>
+        </select>
+      </label>
+      <div class="editor-actions">
+        <button class="button navigation-button" type="button" data-close-bank-editor>取消</button>
+        <button id="create-bank-submit" class="button primary-button" type="submit">新建题库</button>
+      </div>
+    </form>
+
+    <form id="add-question-form" class="editor-form" hidden>
+      <label class="editor-field" for="question-draft-type">
+        <span>题型</span>
+        <select id="question-draft-type">
+          <option value="single">单选题</option>
+          <option value="multiple">多选题</option>
+          <option value="true-false">判断题</option>
+        </select>
+      </label>
+      <label class="editor-field" for="question-draft-stem">
+        <span>题干</span>
+        <textarea id="question-draft-stem" rows="3" required></textarea>
+      </label>
+      <fieldset class="editor-field editor-options-field">
+        <legend>选项与正确答案</legend>
+        <div id="question-draft-options" class="editor-options"></div>
+        <button id="add-question-option" class="button navigation-button" type="button">
+          <svg class="icon" aria-hidden="true"><use href="#icon-add"/></svg>
+          添加选项
+        </button>
+      </fieldset>
+      <label class="editor-field" for="question-draft-explanation">
+        <span>解析 <span class="editor-optional">可选</span></span>
+        <textarea id="question-draft-explanation" rows="2"></textarea>
+      </label>
+      <div class="editor-actions">
+        <button class="button navigation-button" type="button" data-close-bank-editor>关闭</button>
+        <button id="save-question-submit" class="button primary-button" type="submit">保存题目</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="explanation-dialog" class="bank-editor-dialog" aria-labelledby="explanation-dialog-title">
+    <header class="editor-header">
+      <h2 id="explanation-dialog-title">题目解析</h2>
+      <p id="explanation-target"></p>
+    </header>
+    <p id="explanation-status" class="editor-status" role="status" hidden></p>
+    <form id="explanation-form" class="editor-form">
+      <label class="editor-field" for="explanation-draft">
+        <span>解析</span>
+        <textarea id="explanation-draft" rows="5" autofocus></textarea>
+      </label>
+      <div class="editor-actions">
+        <button id="cancel-explanation" class="button navigation-button" type="button">取消</button>
+        <button id="save-explanation" class="button primary-button" type="submit">保存解析</button>
+      </div>
+    </form>
+  </dialog>
+</body>
+</html>
