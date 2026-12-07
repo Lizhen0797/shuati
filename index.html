@@ -248,7 +248,9 @@
                 </div>
                 <div class="feedback-actions">
                   <button id="edit-explanation" class="button navigation-button" type="button" aria-haspopup="dialog">添加解析</button>
+                  <button id="edit-answer" class="button navigation-button" type="button" aria-haspopup="dialog">勘误</button>
                   <p id="feedback-explanation-status" role="status" hidden></p>
+                  <p id="feedback-answer-correction-status" role="status" hidden></p>
                 </div>
               </div>
             </div>
@@ -373,6 +375,24 @@
       <div class="editor-actions">
         <button id="cancel-explanation" class="button navigation-button" type="button">取消</button>
         <button id="save-explanation" class="button primary-button" type="submit">保存解析</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="answer-correction-dialog" class="bank-editor-dialog" aria-labelledby="answer-correction-title">
+    <header class="editor-header">
+      <h2 id="answer-correction-title">答案勘误</h2>
+      <p id="answer-correction-target"></p>
+    </header>
+    <p id="answer-correction-status" class="editor-status" role="status" hidden></p>
+    <form id="answer-correction-form" class="editor-form">
+      <fieldset class="editor-field editor-options-field">
+        <legend>更正后的正确选项</legend>
+        <div id="answer-correction-options" class="answer-correction-options"></div>
+      </fieldset>
+      <div class="editor-actions">
+        <button id="cancel-answer-correction" class="button navigation-button" type="button">取消</button>
+        <button id="save-answer-correction" class="button primary-button" type="submit" disabled>保存勘误</button>
       </div>
     </form>
   </dialog>

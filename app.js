@@ -73,7 +73,9 @@
     feedbackAnswer: byId('feedback-answer'),
     feedbackExplanation: byId('feedback-explanation'),
     feedbackExplanationStatus: byId('feedback-explanation-status'),
+    feedbackAnswerCorrectionStatus: byId('feedback-answer-correction-status'),
     editExplanation: byId('edit-explanation'),
+    editAnswer: byId('edit-answer'),
     mistakeFeedback: byId('mistake-feedback'),
     explanationDialog: byId('explanation-dialog'),
     explanationDialogTitle: byId('explanation-dialog-title'),
@@ -83,6 +85,13 @@
     explanationStatus: byId('explanation-status'),
     saveExplanation: byId('save-explanation'),
     cancelExplanation: byId('cancel-explanation'),
+    answerCorrectionDialog: byId('answer-correction-dialog'),
+    answerCorrectionTarget: byId('answer-correction-target'),
+    answerCorrectionStatus: byId('answer-correction-status'),
+    answerCorrectionForm: byId('answer-correction-form'),
+    answerCorrectionOptions: byId('answer-correction-options'),
+    saveAnswerCorrection: byId('save-answer-correction'),
+    cancelAnswerCorrection: byId('cancel-answer-correction'),
     quickResult: byId('quick-result'),
     quickAnswer: byId('quick-answer'),
     quickMistakeFeedback: byId('quick-mistake-feedback'),
@@ -116,6 +125,8 @@
   let mistakeThreshold = 2;
   let explanationEdit = null;
   let conflictedExplanation = null;
+  let answerCorrection = null;
+  let conflictedAnswerCorrection = null;
   let questionSearch = null;
 
   function loadSettings() {
@@ -164,6 +175,7 @@
 
   function renderOptions(question, attempt) {
     const isTrueFalse = question.type === 'true-false';
+    const hasMultipleSelections = attempt.submitted && attempt.selection.size > 1;
     attempt.order ??= createOrder(question.options.length, !isTrueFalse && ui.shuffleOptions.checked);
     ui.options.classList.toggle('is-true-false', isTrueFalse);
     const options = document.createDocumentFragment();
@@ -175,7 +187,7 @@
       const indicator = document.createElement('span');
 
       label.className = 'option';
-      input.type = question.correct.length > 1 ? 'checkbox' : 'radio';
+      input.type = question.correct.length > 1 || hasMultipleSelections ? 'checkbox' : 'radio';
       input.name = 'answer';
       input.value = String(originalIndex);
       input.checked = attempt.selection.has(originalIndex);
@@ -217,6 +229,7 @@
     ui.feedbackAnswer.textContent = describeAnswer(question, attempt);
     setOptionalText(ui.feedbackExplanation, question.explanation);
     setOptionalText(ui.feedbackExplanationStatus, attempt.explanationStatus);
+    setOptionalText(ui.feedbackAnswerCorrectionStatus, attempt.answerCorrectionStatus);
     ui.editExplanation.textContent = question.explanation ? '编辑解析' : '添加解析';
     setOptionalText(ui.mistakeFeedback, describeMistakeResult(attempt.mistakeResult));
   }
@@ -250,7 +263,7 @@
     ui.questionHint.hidden = attempt.submitted;
     setOptionalText(ui.questionSource, practice.review ? item.bankPath : '');
     const streak = attempt.mistakeResult?.streak ?? item.streak;
-    const showStreak = practice.review && attempt.mistakeResult?.status !== 'unchanged';
+    const showStreak = practice.review && Number.isInteger(streak) && attempt.mistakeResult?.status !== 'unchanged';
     setOptionalText(ui.mistakeStreak, showStreak ? `连续答对 ${streak} / ${mistakeThreshold} 次` : '');
 
     renderOptions(question, attempt);
@@ -277,6 +290,7 @@
     ui.openQuestionMap.disabled = busy;
     ui.reset.disabled = busy;
     ui.editExplanation.disabled = busy;
+    ui.editAnswer.disabled = busy;
     ui.summaryRestart.disabled = busy;
     ui.summaryReview.disabled = busy;
     ui.backToBanks.disabled = busy;
@@ -420,6 +434,7 @@
       saveError: '',
       mistakeResult: null,
       explanationStatus: '',
+      answerCorrectionStatus: '',
     }));
     renderProgress();
     showWorkspace('practice');
@@ -496,16 +511,27 @@
     return JSON.stringify([normalize(stem), type, choices.sort()]);
   }
 
-  function findExplanationSource(item, source) {
+  function findQuestionSource(item, source, action) {
     if (item.sourceRevision === source.revision && source.questions[item.sourceIndex]) {
       return item.sourceIndex;
     }
     const identity = questionIdentity(item.question);
     const matches = source.questions.flatMap((question, index) =>
       questionIdentity(question) === identity ? [index] : []);
-    if (matches.length > 1) throw new Error('原题库中有多道匹配的题。请打开原题库，在对应题目作答后编辑解析。');
+    if (matches.length > 1) throw new Error(`原题库中有多道匹配的题。请打开原题库，在对应题目作答后${action}。`);
     if (matches.length === 0) throw new Error('原题库中找不到对应题目，可能已被修改或删除。');
     return matches[0];
+  }
+
+  function updateBankQuestion({ item, index, revision }, newRevision, changes) {
+    for (const cached of bankQuestions) {
+      if (cached === item || cached.bankPath !== item.bankPath || cached.sourceRevision !== revision) continue;
+      cached.sourceRevision = newRevision;
+      if (cached.sourceIndex === index) cached.question = { ...cached.question, ...changes };
+    }
+    item.sourceRevision = newRevision;
+    item.sourceIndex = index;
+    item.question = { ...item.question, ...changes };
   }
 
   function showExplanationStatus(message, isError = false) {
@@ -543,7 +569,7 @@
       const source = await readBank(item.bankPath, { signal: controller.signal });
       if (explanationEdit !== edit || !ui.explanationDialog.open) return;
       if (!source.revision) throw new Error('请重新启动本地刷题服务。');
-      edit.index = findExplanationSource(item, source);
+      edit.index = findQuestionSource(item, source, '编辑解析');
       edit.question = source.questions[edit.index];
       edit.revision = source.revision;
       ui.explanationDialogTitle.textContent = edit.question.explanation ? '编辑解析' : '添加解析';
@@ -599,17 +625,157 @@
       updateExplanationControls(edit);
     }
 
-    for (const cached of bankQuestions) {
-      if (cached.bankPath !== item.bankPath || cached.sourceRevision !== revision) continue;
-      cached.sourceRevision = result.revision;
-      if (cached.sourceIndex === index) cached.question.explanation = result.explanation;
-    }
-    item.sourceRevision = result.revision;
-    item.sourceIndex = index;
-    item.question.explanation = result.explanation;
+    updateBankQuestion(edit, result.revision, { explanation: result.explanation });
     attempt.explanationStatus = result.warning || (result.explanation ? '解析已保存。' : '解析已清除。');
     renderFeedback(item.question, attempt);
     ui.explanationDialog.close();
+  }
+
+  function correctionSelection() {
+    return Array.from(ui.answerCorrectionOptions.querySelectorAll('input:checked'), (input) => Number(input.value))
+      .sort((left, right) => left - right);
+  }
+
+  function sameAnswer(left, right) {
+    return left.length === right.length && left.every((index) => right.includes(index));
+  }
+
+  function showAnswerCorrectionStatus(message, isError = false) {
+    ui.answerCorrectionStatus.classList.toggle('is-error', isError);
+    setOptionalText(ui.answerCorrectionStatus, message);
+  }
+
+  function updateAnswerCorrectionControls(edit) {
+    const correct = correctionSelection();
+    ui.saveAnswerCorrection.disabled = !edit.revision || edit.saving || correct.length === 0
+      || sameAnswer(correct, edit.question.correct);
+    ui.cancelAnswerCorrection.disabled = edit.saving;
+    for (const input of ui.answerCorrectionOptions.querySelectorAll('input')) {
+      input.disabled = edit.saving;
+    }
+  }
+
+  function renderAnswerCorrectionOptions(edit, selected) {
+    const { question, attempt } = edit;
+    const judgment = question.type === 'true-false';
+    const choices = document.createDocumentFragment();
+    for (const [displayIndex, originalIndex] of attempt.order.entries()) {
+      const label = document.createElement('label');
+      label.className = 'answer-correction-option';
+      const input = document.createElement('input');
+      input.type = judgment ? 'radio' : 'checkbox';
+      input.name = 'correct-answer';
+      input.value = String(originalIndex);
+      input.checked = selected.includes(originalIndex);
+      const text = document.createElement('span');
+      const option = question.options[originalIndex];
+      text.textContent = judgment ? option : `${letters[displayIndex]}. ${option}`;
+      label.append(input, text);
+      choices.append(label);
+    }
+    ui.answerCorrectionOptions.replaceChildren(choices);
+  }
+
+  async function openAnswerCorrection() {
+    const item = questions[currentIndex];
+    const attempt = attempts[currentIndex];
+    if (!attempt?.submitted || practiceIsBusy() || ui.answerCorrectionDialog.open) return;
+
+    answerCorrection?.controller.abort();
+    const controller = new AbortController();
+    const edit = { item, attempt, controller, saving: false };
+    const draft = conflictedAnswerCorrection?.attempt === attempt ? conflictedAnswerCorrection.correct : null;
+    conflictedAnswerCorrection = null;
+    answerCorrection = edit;
+    ui.answerCorrectionTarget.textContent = `题库/${item.bankPath}`;
+    ui.answerCorrectionOptions.replaceChildren();
+    showAnswerCorrectionStatus('正在读取原题库…');
+    updateAnswerCorrectionControls(edit);
+    ui.answerCorrectionDialog.showModal();
+
+    const timeout = window.setTimeout(() => controller.abort(), 12000);
+    try {
+      const source = await readBank(item.bankPath, { signal: controller.signal });
+      if (answerCorrection !== edit || !ui.answerCorrectionDialog.open) return;
+      if (!source.revision) throw new Error('请重新启动本地刷题服务。');
+      const index = findQuestionSource(item, source, '勘误');
+      const question = source.questions[index];
+      if (question.options.length !== item.question.options.length
+        || question.options.some((option, index) => option !== item.question.options[index])
+        || !sameAnswer(question.correct, item.question.correct)) {
+        throw new Error('原题的选项或正确答案已变更，请重新打开题库后勘误。');
+      }
+      Object.assign(edit, { index, question, revision: source.revision });
+      renderAnswerCorrectionOptions(edit, draft ?? question.correct);
+      updateAnswerCorrectionControls(edit);
+      showAnswerCorrectionStatus(draft ? '已恢复上次选择。请确认后保存。' : '');
+      ui.answerCorrectionOptions.querySelector('input:checked')?.focus();
+    } catch (error) {
+      if (answerCorrection !== edit || !ui.answerCorrectionDialog.open) return;
+      if (draft) conflictedAnswerCorrection = { attempt, correct: draft };
+      let message = error.message;
+      if (controller.signal.aborted) message = '读取原题库超时。请关闭窗口后重试。';
+      if (error.status === 404) message = '找不到原题库，请检查文件是否已移走或改名。';
+      showAnswerCorrectionStatus(message, true);
+    } finally {
+      window.clearTimeout(timeout);
+    }
+  }
+
+  function describeAnswerCorrection({ mistakeStatus, warning }) {
+    if (warning) return warning;
+    switch (mistakeStatus) {
+      case 'removed': return '答案已勘误，这道题已从错题本移出。';
+      case 'reset': return '答案已勘误，错题本已更新，连续答对次数已清零。';
+      case 'added': return '答案已勘误，这道题已加入错题本。';
+      default: return '答案已勘误。';
+    }
+  }
+
+  async function saveAnswerCorrection(event) {
+    event.preventDefault();
+    const edit = answerCorrection;
+    if (!edit?.revision || edit.saving) return;
+    const { item, attempt, index, question, revision } = edit;
+    const correct = correctionSelection();
+    if (correct.length === 0 || sameAnswer(correct, question.correct)) return;
+
+    const controller = new AbortController();
+    const timeout = window.setTimeout(() => controller.abort(), 12000);
+    edit.saving = true;
+    showAnswerCorrectionStatus('正在保存勘误…');
+    updateAnswerCorrectionControls(edit);
+    let result;
+    try {
+      const response = await requestLocal('/api/banks/answer', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ path: item.bankPath, index, question, revision, correct, selection: [...attempt.selection] }),
+        signal: controller.signal,
+      });
+      result = await response.json();
+    } catch (error) {
+      let message = controller.signal.aborted ? '保存勘误超时，请重试。' : error.message;
+      if (error.status === 409) {
+        edit.revision = '';
+        conflictedAnswerCorrection = { attempt, correct };
+        message = `${message} 关闭后重新打开可读取最新题库，当前选择会保留。`;
+      }
+      showAnswerCorrectionStatus(message, true);
+      return;
+    } finally {
+      window.clearTimeout(timeout);
+      edit.saving = false;
+      updateAnswerCorrectionControls(edit);
+    }
+
+    updateBankQuestion(edit, result.revision, { correct: result.correct, type: result.type, explanation: question.explanation });
+    attempt.isCorrect = result.isCorrect;
+    attempt.mistakeResult = null;
+    item.streak = !result.isCorrect && !result.warning ? 0 : undefined;
+    attempt.answerCorrectionStatus = describeAnswerCorrection(result);
+    renderQuestion();
+    ui.answerCorrectionDialog.close();
   }
 
   function categoryFromPath(path) {
@@ -1193,6 +1359,32 @@
     explanationEdit = null;
     if (workspace === 'practice' && attempts[currentIndex] === edit?.attempt) {
       ui.editExplanation.focus();
+    }
+  });
+
+  ui.editAnswer.addEventListener('click', openAnswerCorrection);
+  ui.answerCorrectionForm.addEventListener('submit', saveAnswerCorrection);
+  ui.answerCorrectionOptions.addEventListener('change', () => {
+    const edit = answerCorrection;
+    if (!edit) return;
+    if (conflictedAnswerCorrection?.attempt === edit.attempt) {
+      conflictedAnswerCorrection.correct = correctionSelection();
+    }
+    updateAnswerCorrectionControls(edit);
+  });
+  ui.cancelAnswerCorrection.addEventListener('click', () => {
+    if (!answerCorrection?.saving) ui.answerCorrectionDialog.close();
+  });
+  ui.answerCorrectionDialog.addEventListener('cancel', (event) => {
+    if (answerCorrection?.saving) event.preventDefault();
+  });
+  ui.answerCorrectionDialog.addEventListener('close', () => {
+    if (ui.answerCorrectionDialog.open) return;
+    const edit = answerCorrection;
+    edit?.controller.abort();
+    answerCorrection = null;
+    if (workspace === 'practice' && attempts[currentIndex] === edit?.attempt) {
+      ui.editAnswer.focus();
     }
   });
 

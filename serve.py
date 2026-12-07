@@ -144,6 +144,7 @@ class AppHandler(BaseHTTPRequestHandler):
             "/api/banks": (self.server.bank_editor.create, HTTPStatus.CREATED),
             "/api/banks/question": (self.server.bank_editor.append, HTTPStatus.CREATED),
             "/api/banks/explanation": (self.server.update_explanation, HTTPStatus.OK),
+            "/api/banks/answer": (self.server.correct_answer, HTTPStatus.OK),
         }
         route = operations.get(self.path)
         if route is None:
@@ -254,6 +255,9 @@ class AppServer(ThreadingHTTPServer):
 
     def update_explanation(self, data):
         return self.bank_editor.update_explanation(data, self.mistake_book.update_explanation)
+
+    def correct_answer(self, data):
+        return self.bank_editor.correct_answer(data, self.mistake_book.correct_answer)
 
 
 def create_server(port, data_root):

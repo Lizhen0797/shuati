@@ -343,6 +343,31 @@ class MistakeBook:
                 item["question"]["explanation"] = explanation
                 self.save_suite(path, bank_path, items, receipts)
 
+    def correct_answer(self, bank_path, question, corrected, was_correct, is_correct, save_source):
+        path = self.suite_path(bank_path)
+        old_key = (bank_path, question_key(question))
+        new_key = (bank_path, question_key(corrected))
+        with self.locked():
+            self.migration_receipts()
+            try:
+                items, receipts = self.load_suite(path, bank_path)
+            except FileNotFoundError:
+                items, receipts = {}, {}
+
+            status = "unchanged"
+            if is_correct:
+                if not was_correct and items.pop(old_key, None) is not None:
+                    status = "removed"
+            else:
+                old_item = items.pop(old_key, None)
+                status = "reset" if old_item is not None or new_key in items else "added"
+                items[new_key] = {"bankPath": bank_path, "question": corrected, "streak": 0}
+
+            with save_source():
+                if status != "unchanged":
+                    self.save_suite(path, bank_path, items, receipts)
+            return status
+
     def record(self, data):
         attempt_id, bank_path, question, correct, review = validate_attempt(data)
         key = (bank_path, question_key(question))

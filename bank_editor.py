@@ -30,6 +30,15 @@ JS_TRIM_CHARACTERS = (
     " \t\n\r\v\f\u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005"
     "\u2006\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000\ufeff"
 )
+TRUE_ANSWERS = {"正确", "对", "真", "是", "√", "✓", "✔", "true", "t"}
+FALSE_ANSWERS = {"错误", "错", "假", "否", "×", "✗", "✘", "false", "f"}
+CHOICE_TYPES = {"单选", "单选题", "多选", "多选题", "single", "singlechoice", "multiple", "multiplechoice"}
+JUDGMENT_TYPES = {"判断", "判断题", "是非题", "truefalse", "boolean", "tf", "judge", "judgment", "judgement"}
+JSON_STEM_FIELDS = ("question", "stem", "题目", "题干", "问题")
+JSON_ANSWER_FIELDS = ("answer", "answers", "答案", "正确答案")
+JSON_TYPE_FIELDS = ("type", "题型", "类型")
+JSON_OPTION_FIELDS = ("options", "选项")
+ANSWER_SEPARATORS = JS_TRIM_CHARACTERS + ",、;|/"
 
 
 class BankEditError(Exception):
@@ -173,6 +182,29 @@ def verify_stem(stem, expected):
         raise BankEditError(HTTPStatus.CONFLICT, "原题位置已变更，请重新读取题库。")
 
 
+def csv_target(text, index, stem):
+    records = csv_records(text)
+    try:
+        header, header_start, header_end = next(records)
+    except StopIteration as error:
+        raise ValueError("CSV 题库需要表头。") from error
+    columns, options = csv_columns(header)
+    selected = next((record for position, record in enumerate(records) if position == index), None)
+    if selected is None:
+        raise BankEditError(HTTPStatus.CONFLICT, "原题位置已变更，请重新读取题库。")
+
+    row, _, _ = selected
+    if any(value.strip(JS_TRIM_CHARACTERS) for value in row[len(header):]):
+        raise ValueError("CSV 数据列多于表头。")
+    source_stem = csv_value(row, columns["stem"])
+    verify_stem(source_stem, stem)
+    return (header, header_start, header_end), selected, columns, options
+
+
+def csv_value(row, column):
+    return row[column].replace("\r\n", "\n").replace("\r", "\n") if column < len(row) else ""
+
+
 def replace_csv_field(text, start, end, column, value):
     for index in range(column + 1):
         field = CSV_FIELD.match(text, start, end)
@@ -185,26 +217,10 @@ def replace_csv_field(text, start, end, column, value):
 
 
 def update_csv_explanation(text, index, question, explanation):
-    records = csv_records(text)
-    try:
-        header, header_start, header_end = next(records)
-    except StopIteration as error:
-        raise ValueError("CSV 题库需要表头。") from error
-    columns, _ = csv_columns(header)
-    selected = next((record for position, record in enumerate(records) if position == index), None)
-    if selected is None:
-        raise BankEditError(HTTPStatus.CONFLICT, "原题位置已变更，请重新读取题库。")
-
+    (header, header_start, header_end), selected, columns, _ = csv_target(text, index, question["stem"])
     row, start, end = selected
-    if any(value.strip(JS_TRIM_CHARACTERS) for value in row[len(header):]):
-        raise ValueError("CSV 数据列多于表头。")
-    stem_column = columns["stem"]
-    stem = row[stem_column] if stem_column < len(row) else ""
-    verify_stem(stem.replace("\r\n", "\n").replace("\r", "\n"), question["stem"])
-
     column = columns.get("explanation", len(header))
-    current = row[column] if column < len(header) and column < len(row) else ""
-    current = current.replace("\r\n", "\n").replace("\r", "\n")
+    current = csv_value(row, column) if column < len(header) else ""
     if current == explanation:
         return text
     newline = re.search(r"(?:\r\n?|\n)\Z", text[header_start:header_end])
@@ -216,22 +232,153 @@ def update_csv_explanation(text, index, question, explanation):
     return updated
 
 
+def field_name(item, names):
+    return next((name for name in names if name in item), names[0])
+
+
+def json_target(text, index, stem):
+    data, records = json_questions(text)
+    if index >= len(records):
+        raise BankEditError(HTTPStatus.CONFLICT, "原题位置已变更，请重新读取题库。")
+    item = records[index]
+    verify_stem(item.get(field_name(item, JSON_STEM_FIELDS)), stem)
+    return data, item
+
+
+def json_preserving_newline(data, text):
+    newline = re.search(r"\r\n?|\n", text)
+    ending = newline[0] if newline else "\n"
+    serialized = json.dumps(data, ensure_ascii=False, allow_nan=False, indent=2)
+    return serialized.replace("\n", ending) + ending
+
+
 def update_json_explanation(text, index, question, explanation):
     try:
-        data, records = json_questions(text)
-        if index >= len(records):
-            raise BankEditError(HTTPStatus.CONFLICT, "原题位置已变更，请重新读取题库。")
-        item = records[index]
-        stem = next((item[key] for key in ("question", "stem", "题目", "题干", "问题") if key in item), None)
-        verify_stem(stem, question["stem"])
-        field = next((key for key in ("explanation", "解析", "答案解析") if key in item), "explanation")
+        data, item = json_target(text, index, question["stem"])
+        field = field_name(item, ("explanation", "解析", "答案解析"))
         if (item.get(field) or "") == explanation:
             return text
         item[field] = explanation
-        newline = re.search(r"\r\n?|\n", text)
-        ending = newline[0] if newline else "\n"
-        serialized = json.dumps(data, ensure_ascii=False, allow_nan=False, indent=2)
-        return serialized.replace("\n", ending) + ending
+        return json_preserving_newline(data, text)
+    except (ValueError, RecursionError) as error:
+        raise ValueError("JSON 题库格式有误，请检查题目数组。") from error
+
+
+def normalized_label(value):
+    return unicodedata.normalize("NFKC", value.strip(JS_TRIM_CHARACTERS)).lower() if isinstance(value, str) else ""
+
+
+def truth_value(value):
+    if type(value) is bool:
+        return value
+    text = normalized_label(value)
+    if text in TRUE_ANSWERS:
+        return True
+    if text in FALSE_ANSWERS:
+        return False
+    return None
+
+
+def choice_options(values):
+    if not isinstance(values, dict):
+        return values
+    ordered = {}
+    for label, value in values.items():
+        match = CSV_OPTION.fullmatch(normalized_label(label))
+        if match is None or match[1] in ordered:
+            raise ValueError("JSON 题库的选项名称无效。")
+        ordered[match[1]] = value
+    if "".join(sorted(ordered)) != ascii_uppercase.lower()[:len(ordered)]:
+        raise ValueError("JSON 题库的选项须从 A 开始连续排列。")
+    return [ordered[key] for key in sorted(ordered)]
+
+
+def verify_source_answer(answer, options, declared_type, question):
+    declared_type = re.sub(f"[{re.escape(JS_TRIM_CHARACTERS)}_/-]+", "", normalized_label(declared_type))
+    truth_options = [truth_value(option) for option in options] if isinstance(options, list) else []
+    truth_pair = len(truth_options) == 2 and set(truth_options) == {True, False}
+    single_answer = answer[0] if isinstance(answer, list) and len(answer) == 1 else answer
+    truth = truth_value(single_answer)
+    letter = normalized_label(single_answer).upper()
+    is_judgment = declared_type in JUDGMENT_TYPES or (
+        declared_type not in CHOICE_TYPES and (
+            (truth is not None and (options is None or options == [] or truth_pair))
+            or (truth_pair and letter in {"A", "B"})
+        )
+    )
+    if is_judgment:
+        if truth is None and letter in {"A", "B"}:
+            position = ascii_uppercase.index(letter)
+            truth = truth_options[position] if truth_pair else position == 0
+        valid = (
+            question["type"] == "true-false"
+            and (options is None or options == [] or truth_pair)
+            and truth is not None and question["correct"] == [int(not truth)]
+        )
+    else:
+        if isinstance(answer, str):
+            labels = [label for label in normalized_label(answer).upper() if label not in ANSWER_SEPARATORS]
+        else:
+            labels = [normalized_label(label).upper() for label in answer] if isinstance(answer, list) else []
+        expected = [ascii_uppercase[index] for index in sorted(question["correct"])]
+        valid = (
+            question["type"] != "true-false"
+            and isinstance(options, list)
+            and [value.strip(JS_TRIM_CHARACTERS) if isinstance(value, str) else value for value in options] == question["options"]
+            and sorted(labels) == expected
+        )
+    if not valid:
+        raise BankEditError(HTTPStatus.CONFLICT, "原题选项或答案已变更，请重新读取题库。")
+
+    return truth_pair and declared_type not in CHOICE_TYPES
+
+
+def update_csv_answer(text, index, question, corrected):
+    (header, header_start, header_end), selected, columns, option_columns = csv_target(text, index, question["stem"])
+    row, start, end = selected
+    options = [csv_value(row, option_columns[key]) for key in sorted(option_columns)]
+    while options and not options[-1].strip(JS_TRIM_CHARACTERS):
+        options.pop()
+    answer_column = columns["answer"]
+    type_column = columns.get("type", len(header))
+    ambiguous_options = verify_source_answer(csv_value(row, answer_column), options, csv_value(row, type_column), question)
+    correct = corrected["correct"]
+    if correct == sorted(question["correct"]):
+        return text
+    if corrected["type"] == "true-false":
+        answer = corrected["options"][correct[0]]
+    else:
+        answer = "".join(ascii_uppercase[position] for position in correct)
+    # An A/B answer with truth-valued options would otherwise read back as a judgment question.
+    needs_choice_type = ambiguous_options and corrected["type"] == "single"
+    changes = [(answer_column, answer)]
+    if needs_choice_type:
+        changes.append((type_column, "单选题"))
+    for column, value in sorted(changes, reverse=True):
+        text = replace_csv_field(text, start, end, column, value)
+    if needs_choice_type and "type" not in columns:
+        return replace_csv_field(text, header_start, header_end, type_column, "题型")
+    return text
+
+
+def update_json_answer(text, index, question, corrected):
+    try:
+        data, item = json_target(text, index, question["stem"])
+        answer_field = field_name(item, JSON_ANSWER_FIELDS)
+        type_field = field_name(item, JSON_TYPE_FIELDS)
+        options = choice_options(item.get(field_name(item, JSON_OPTION_FIELDS)))
+        ambiguous_options = verify_source_answer(item.get(answer_field), options, item.get(type_field), question)
+        correct = corrected["correct"]
+        if correct == sorted(question["correct"]):
+            return text
+        if corrected["type"] == "true-false":
+            item[answer_field] = correct == [0]
+        else:
+            labels = [ascii_uppercase[position] for position in correct]
+            item[answer_field] = labels if isinstance(item[answer_field], list) or len(labels) > 1 else labels[0]
+            if ambiguous_options and corrected["type"] == "single":
+                item[type_field] = "single"
+        return json_preserving_newline(data, text)
     except (ValueError, RecursionError) as error:
         raise ValueError("JSON 题库格式有误，请检查题目数组。") from error
 
@@ -244,6 +391,17 @@ def edit_target(data):
     if not isinstance(revision, str) or not revision:
         raise ValueError("请先读取题库版本。")
     return relative, revision
+
+
+def validate_indexes(value, count, message):
+    if (
+        not isinstance(value, list)
+        or not value
+        or any(type(index) is not int or not 0 <= index < count for index in value)
+        or len(set(value)) != len(value)
+    ):
+        raise ValueError(message)
+    return sorted(value)
 
 
 class BankEditor:
@@ -354,7 +512,60 @@ class BankEditor:
                 result["warning"] = "解析已保存到题库，错题本中的解析暂未同步。"
             return result
 
+    def correct_answer(self, data, sync_snapshot):
+        if not isinstance(data, dict):
+            raise ValueError("勘误需要题库路径、版本、原题位置、正确答案和本次提交的选项。")
+        relative, revision = edit_target(data)
+        index = data.get("index")
+        if type(index) is not int or index < 0:
+            raise ValueError("请提供有效的原题位置。")
+        question = validate_question(data.get("question"))
+        count = len(question["options"])
+        correct = validate_indexes(data.get("correct"), count, "请提供有效的正确答案。")
+        selection = validate_indexes(data.get("selection"), count, "本次提交的选项无效。")
+        question_type = question["type"]
+        if question_type != "true-false":
+            question_type = "single" if len(correct) == 1 else "multiple"
+        corrected = validate_question({**question, "type": question_type, "correct": correct})
+        is_correct = selection == correct
+        was_correct = selection == sorted(question["correct"])
+
+        def update(text, is_csv):
+            edit = update_csv_answer if is_csv else update_json_answer
+            return edit(text, index, question, corrected)
+
+        with self.locked():
+            path, original, contents = self.prepare_rewrite(relative, revision, update)
+            status = "unchanged"
+            if contents != original:
+                @contextmanager
+                def save_source():
+                    self.save(path, contents, original)
+                    try:
+                        yield
+                    except (MistakeStorageError, OSError, UnicodeError, RecursionError) as error:
+                        try:
+                            self.save(path, original, contents)
+                        except (BankEditError, OSError) as rollback_error:
+                            raise MistakeStorageError("勘误保存未完成且无法恢复题库，请核对题库和错题本。") from rollback_error
+                        raise MistakeStorageError("错题本未能更新，题库答案已恢复。请重试。") from error
+
+                status = sync_snapshot(relative, question, corrected, was_correct, is_correct, save_source)
+            return {
+                **self.descriptor(path, contents),
+                "correct": correct,
+                "type": question_type,
+                "isCorrect": is_correct,
+                "mistakeStatus": status,
+            }
+
     def rewrite(self, relative, revision, update):
+        path, original, contents = self.prepare_rewrite(relative, revision, update)
+        if contents != original:
+            self.save(path, contents, original)
+        return self.descriptor(path, contents)
+
+    def prepare_rewrite(self, relative, revision, update):
         # Callers keep the write lock through any follow-up snapshot synchronization.
         path = self.find_bank(relative)
         if path is None:
@@ -373,6 +584,4 @@ class BankEditor:
             raise BankEditError(HTTPStatus.UNPROCESSABLE_ENTITY, "题库及提交内容必须为 UTF-8 文本。") from error
         except ValueError as error:
             raise BankEditError(HTTPStatus.UNPROCESSABLE_ENTITY, str(error)) from error
-        if contents != original:
-            self.save(path, contents, original)
-        return self.descriptor(path, contents)
+        return path, original, contents
