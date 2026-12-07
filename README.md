@@ -5,6 +5,8 @@ I use Zhuti as a local quiz app for personal study. The source code was generate
 ## Features
 
 - Practice one question at a time from categorized CSV or JSON banks. Supports single-choice, multiple-choice, and true/false questions.
+- Search question text and answer options across all banks. Each result shows the source bank, question, and options.
+- Skip questions and return to them later. Open the question map (`题号一览`) to see your current position, find correct, incorrect, and unanswered questions, and jump to any question in the round.
 - Shuffle questions and answer options independently. Optional auto-advance moves on after a correct answer and pauses on mistakes.
 - View answers and explanations after submitting. Add or edit an explanation during practice and save it back to the original bank.
 - Review missed questions by bank, by category, or all together. A missed question leaves the review list after two consecutive correct answers in review mode.

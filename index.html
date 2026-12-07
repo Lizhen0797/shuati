@@ -43,6 +43,10 @@
     <symbol id="icon-add" viewBox="0 0 24 24">
       <path d="M12 5v14M5 12h14"/>
     </symbol>
+    <symbol id="icon-search" viewBox="0 0 24 24">
+      <circle cx="10.5" cy="10.5" r="5.75"/>
+      <path d="m15 15 4.5 4.5"/>
+    </symbol>
   </svg>
 
   <div class="app-shell">
@@ -139,7 +143,27 @@
           </button>
         </div>
 
-        <section class="question-card folder-card" aria-labelledby="folder-name">
+        <form id="question-search-form" class="question-search-form" role="search" aria-label="搜索所有题库">
+          <label class="visually-hidden" for="question-search-input">搜索所有题库的题干和选项</label>
+          <div class="question-search-field">
+            <svg class="icon" aria-hidden="true"><use href="#icon-search"/></svg>
+            <input id="question-search-input" type="search" placeholder="搜索所有题库" autocomplete="off">
+          </div>
+          <button class="button primary-button" type="submit">搜索</button>
+          <button id="clear-question-search" class="button navigation-button" type="button" hidden>清除</button>
+        </form>
+
+        <section id="question-search-results" class="question-card" aria-labelledby="question-search-title" hidden>
+          <header class="folder-header">
+            <h2 id="question-search-title">搜索结果</h2>
+            <span id="question-search-count" aria-live="polite"></span>
+          </header>
+          <p id="question-search-status" role="status"></p>
+          <ul id="question-search-list" class="bank-list"></ul>
+          <button id="more-question-search" class="button navigation-button" type="button" hidden>显示更多</button>
+        </section>
+
+        <section id="bank-categories" class="question-card folder-card" aria-labelledby="folder-name">
           <header class="folder-header">
             <h2 id="folder-name">题库分类</h2>
             <span id="folder-count"></span>
@@ -183,7 +207,10 @@
         <section class="progress-section" aria-labelledby="progress-label">
           <div class="progress-heading">
             <h2 id="progress-label">练习进度</h2>
-            <span id="progress-count"></span>
+            <div class="progress-actions">
+              <span id="progress-count"></span>
+              <button id="open-question-map" class="button navigation-button" type="button" aria-haspopup="dialog" aria-controls="question-map-dialog">题号一览</button>
+            </div>
           </div>
           <progress id="quiz-progress" aria-labelledby="progress-label" value="0" max="1"></progress>
         </section>
@@ -240,7 +267,7 @@
         </div>
 
         <section id="summary-view" class="question-card summary-card" aria-labelledby="summary-title" hidden>
-          <div class="summary-icon"><svg class="icon" aria-hidden="true"><use href="#icon-check"/></svg></div>
+          <div id="summary-icon" class="summary-icon"><svg class="icon" aria-hidden="true"><use href="#icon-check"/></svg></div>
           <h1 id="summary-title" tabindex="-1">练习完成</h1>
           <div class="summary-score"><strong id="summary-score"></strong><span>答对题数</span></div>
           <p id="summary-detail"></p>
@@ -253,6 +280,22 @@
       </div>
     </main>
   </div>
+
+  <dialog id="question-map-dialog" class="bank-editor-dialog question-map-dialog" aria-labelledby="question-map-title" aria-describedby="question-map-position">
+    <header class="editor-header question-map-header">
+      <div>
+        <h2 id="question-map-title">题号一览</h2>
+        <p id="question-map-position"></p>
+      </div>
+      <button id="close-question-map" class="button navigation-button" type="button">关闭</button>
+    </header>
+    <ul class="question-map-legend" aria-label="作答统计">
+      <li class="is-correct">答对 <strong id="question-map-correct"></strong></li>
+      <li class="is-incorrect">答错 <strong id="question-map-incorrect"></strong></li>
+      <li class="is-unanswered">未作答 <strong id="question-map-unanswered"></strong></li>
+    </ul>
+    <div id="question-map-list" class="question-map-list" role="group" aria-label="本轮题号"></div>
+  </dialog>
 
   <dialog id="bank-editor-dialog" class="bank-editor-dialog" aria-labelledby="bank-editor-title">
     <header class="editor-header">
