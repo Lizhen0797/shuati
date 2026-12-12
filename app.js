@@ -11,8 +11,8 @@
     bankPicker: byId('bank-picker-view'),
     mistakesView: byId('mistakes-view'),
     practiceView: byId('practice-view'),
-    workspaceTitle: byId('workspace-title'),
-    bankSection: byId('bank-section'),
+    workspaceNav: byId('workspace-nav'),
+    settings: byId('settings-section'),
     backToBanks: byId('back-to-banks'),
     backToBanksLabel: byId('back-to-banks-label'),
     openBankEditor: byId('open-bank-editor'),
@@ -20,6 +20,9 @@
     showBanks: byId('show-banks'),
     mistakesTitle: byId('mistakes-title'),
     mistakesThreshold: byId('mistakes-threshold'),
+    mistakeFilters: [...byId('mistake-filters').querySelectorAll('button')],
+    mistakesHeading: byId('mistakes-list-heading'),
+    mistakesDescription: byId('mistakes-description'),
     reviewAllMistakes: byId('review-all-mistakes'),
     mistakesCount: byId('mistakes-count'),
     mistakesStatus: byId('mistakes-status'),
@@ -113,6 +116,8 @@
   const fileSorter = new Intl.Collator('zh-CN', { numeric: true, sensitivity: 'base' });
   const bankCategoryExpansion = new Map();
   const mistakeCategoryExpansion = new Map();
+  const mistakeLabels = Object.fromEntries(ui.mistakeFilters.map((button) =>
+    [button.dataset.scope, button.querySelector('span').textContent]));
   let bankQuestions = [];
   let questions = [];
   let attempts = [];
@@ -123,6 +128,7 @@
   let practice = null;
   let practiceReloading = false;
   let mistakeThreshold = 2;
+  let mistakeFilter = 'pending';
   let explanationEdit = null;
   let conflictedExplanation = null;
   let answerCorrection = null;
@@ -263,8 +269,10 @@
     ui.questionHint.hidden = attempt.submitted;
     setOptionalText(ui.questionSource, practice.review ? item.bankPath : '');
     const streak = attempt.mistakeResult?.streak ?? item.streak;
-    const showStreak = practice.review && Number.isInteger(streak) && attempt.mistakeResult?.status !== 'unchanged';
-    setOptionalText(ui.mistakeStreak, showStreak ? `连续答对 ${streak} / ${mistakeThreshold} 次` : '');
+    const wrongCount = attempt.mistakeResult?.wrongCount ?? item.wrongCount;
+    const progress = streak >= mistakeThreshold ? '已掌握' : `连续答对 ${streak} / ${mistakeThreshold} 次`;
+    const mistakes = wrongCount ? `累计答错 ${wrongCount} 次 · ` : '';
+    setOptionalText(ui.mistakeStreak, practice.review && Number.isInteger(streak) ? mistakes + progress : '');
 
     renderOptions(question, attempt);
     renderFeedback(question, attempt);
@@ -308,7 +316,7 @@
 
   function renderAttemptStatus(attempt) {
     if (practiceReloading) {
-      showAttemptStatus('正在读取待复习的错题…');
+      showAttemptStatus('正在读取复习题目…');
     } else if (attempt.saving) {
       showAttemptStatus('正在保存错题记录…');
     } else {
@@ -318,11 +326,11 @@
 
   function describeMistakeResult(result) {
     switch (result?.status) {
-      case 'added': return '已加入错题本';
-      case 'reset': return '已记录到错题本，连续答对次数已清零';
-      case 'progress': return `再连续答对 ${result.threshold - result.streak} 次即可移出错题本`;
-      case 'removed': return '已从错题本移出';
-      case 'unchanged': return '这道题已从错题本移出';
+      case 'added': return result.wrongCount > 1 ? '已重新加入今日待复习' : '已加入错题本';
+      case 'reset': return '已加入今日待复习，连续答对次数已清零';
+      case 'progress': return `明天再复习，连续答对满 ${result.threshold} 次即可掌握`;
+      case 'removed': return '已掌握，可在「已掌握题目」中再次练习';
+      case 'unchanged': return result.streak >= result.threshold ? '已掌握，复习进度不变' : '错题记录未变更';
       default: return '';
     }
   }
@@ -443,7 +451,7 @@
     const separator = bankPath.lastIndexOf('/');
     setOptionalText(ui.bankSource, !practice.review && separator !== -1 ? bankPath.slice(0, separator) : '');
     ui.bankMeta.textContent = practice.review
-      ? `${items.length} 道错题 · 本轮待复习`
+      ? `${items.length} 道题 · ${practice.reviewScope.kind === 'all' ? '本轮复习' : mistakeLabels[practice.reviewScope.filter]}`
       : `${items.length} 道题 · 本地文件`;
     renderQuestion(true);
   }
@@ -455,11 +463,11 @@
     const reviewing = practicing && practice.review;
     ui.bankPicker.hidden = view !== 'banks';
     ui.mistakesView.hidden = view !== 'mistakes';
-    ui.practiceView.hidden = ui.bankSection.hidden = ui.backToBanks.hidden = ui.reset.hidden = !practicing;
-    ui.openMistakes.hidden = view !== 'banks';
-    ui.showBanks.hidden = view !== 'mistakes';
+    ui.practiceView.hidden = ui.backToBanks.hidden = ui.reset.hidden = !practicing;
+    ui.workspaceNav.hidden = practicing;
+    ui.showBanks.setAttribute('aria-current', view === 'banks' ? 'page' : 'false');
+    ui.openMistakes.setAttribute('aria-current', view === 'mistakes' ? 'page' : 'false');
     ui.backToBanksLabel.textContent = reviewing ? '返回错题本' : '返回题库列表';
-    ui.workspaceTitle.textContent = practicing ? (reviewing ? '错题复习' : '练习工作台') : (view === 'mistakes' ? '错题本' : '题库');
   }
 
   function showLibraryStatus(message, isError = false) {
@@ -773,6 +781,7 @@
     attempt.isCorrect = result.isCorrect;
     attempt.mistakeResult = null;
     item.streak = !result.isCorrect && !result.warning ? 0 : undefined;
+    item.wrongCount = undefined;
     attempt.answerCorrectionStatus = describeAnswerCorrection(result);
     renderQuestion();
     ui.answerCorrectionDialog.close();
@@ -852,7 +861,7 @@
         review.type = 'button';
         review.textContent = '重刷本分类';
         review.setAttribute('aria-label', `重刷「${title}」分类的错题`);
-        review.addEventListener('click', () => openMistakePractice({ kind: 'category', category }));
+        review.addEventListener('click', () => openMistakePractice({ kind: 'category', category, filter: mistakeFilter }));
         heading.append(review);
       }
       for (const bank of banks) items.append(renderEntry(bank));
@@ -1094,9 +1103,11 @@
     ui.mistakesStatus.textContent = message;
   }
 
-  async function readMistakes() {
-    const response = await requestLocal('/api/mistakes');
-    return response.json();
+  async function readMistakes(filter) {
+    const response = await requestLocal(`/api/mistakes?scope=${encodeURIComponent(filter)}`);
+    const contents = await response.json();
+    if (!contents.counts) throw new Error('请重新启动本地刷题服务以使用新版错题本。');
+    return contents;
   }
 
   function renderMistakeGroup({ path: bankPath, count }) {
@@ -1121,43 +1132,69 @@
     button.type = 'button';
     button.textContent = '重刷此题库';
     button.setAttribute('aria-label', `重刷 ${bankPath} 的错题`);
-    button.addEventListener('click', () => openMistakePractice({ kind: 'bank', bankPath }));
+    button.addEventListener('click', () => openMistakePractice({ kind: 'bank', bankPath, filter: mistakeFilter }));
     info.append(name, path);
     actions.append(total, button);
     entry.append(info, actions);
     return entry;
   }
 
-  function renderMistakeBook({ items, threshold }) {
+  function renderMistakeBook({ items, threshold, frequentThreshold, counts }) {
     mistakeThreshold = threshold;
     ui.mistakesThreshold.textContent = threshold;
+    for (const button of ui.mistakeFilters) {
+      button.querySelector('strong').textContent = counts[button.dataset.scope];
+    }
+    const descriptions = {
+      today: '新错题和已到期的题，首次答对后次日再练。',
+      frequent: `累计答错至少 ${frequentThreshold} 次，默认按错误次数从多到少排列。`,
+      pending: '包括今天待复习的题，也可以提前练习明天的题。',
+      mastered: '答错的题会重新加入「今日待复习」。',
+      history: '同一套题中的错题只计一次，已掌握的题也会保留。',
+    };
+    const emptyTitles = {
+      today: '今天没有待复习的题目',
+      frequent: '暂无高频错题',
+      pending: counts.history ? '已掌握全部错题' : '暂无待复习的题目',
+      mastered: '暂无已掌握的题目',
+      history: '暂无历史错题',
+    };
+    ui.mistakesDescription.textContent = descriptions[mistakeFilter];
     ui.reviewAllMistakes.disabled = items.length === 0;
     ui.mistakesEmpty.hidden = items.length > 0;
-    ui.mistakesEmptyTitle.textContent = '暂无待复习的错题';
-    ui.mistakesEmptyDescription.textContent = '练习中答错的题目会自动收录在这里。';
+    ui.mistakesEmptyTitle.textContent = emptyTitles[mistakeFilter];
+    ui.mistakesEmptyDescription.textContent = counts.history ? '可以切换到其他范围继续练习。' : '练习中答错的题目会自动收录在这里。';
     ui.mistakesList.hidden = items.length === 0;
 
-    const counts = new Map();
+    const bankCounts = new Map();
     for (const { bankPath } of items) {
-      counts.set(bankPath, (counts.get(bankPath) ?? 0) + 1);
+      bankCounts.set(bankPath, (bankCounts.get(bankPath) ?? 0) + 1);
     }
-    const groups = groupByCategory(Array.from(counts, ([path, count]) => ({ path, count })));
-    ui.mistakesCount.textContent = `${groups.length} 个分类 · ${items.length} 道错题`;
+    const groups = groupByCategory(Array.from(bankCounts, ([path, count]) => ({ path, count })));
+    ui.mistakesCount.textContent = `${groups.length} 个分类 · ${items.length} 道题`;
     renderCategories(ui.mistakesList, groups, mistakeCategoryExpansion, renderMistakeGroup, true);
   }
 
-  async function openMistakeBook() {
+  async function openMistakeBook(filter = mistakeFilter) {
     const sequence = ++requestSequence;
+    const switching = workspace === 'mistakes';
+    mistakeFilter = filter;
     practiceReloading = false;
     showWorkspace('mistakes');
-    ui.mistakesTitle.focus();
+    if (!switching) ui.mistakesTitle.focus();
+    for (const button of ui.mistakeFilters) {
+      button.setAttribute('aria-pressed', String(button.dataset.scope === filter));
+      if (!switching) button.querySelector('strong').textContent = '—';
+    }
+    ui.mistakesHeading.textContent = mistakeLabels[filter];
+    ui.mistakesDescription.textContent = '';
     ui.mistakesEmpty.hidden = true;
     ui.mistakesList.hidden = true;
     ui.reviewAllMistakes.disabled = true;
     ui.mistakesCount.textContent = '';
     showMistakesStatus('正在读取错题本…');
     try {
-      const contents = await readMistakes();
+      const contents = await readMistakes(filter);
       if (sequence !== requestSequence) return;
       renderMistakeBook(contents);
       showMistakesStatus('');
@@ -1165,7 +1202,7 @@
       if (sequence !== requestSequence) return;
       showMistakesStatus(error.message, true);
       ui.mistakesEmptyTitle.textContent = '错题本暂时无法读取';
-      ui.mistakesEmptyDescription.textContent = '返回题库后重新打开错题本即可重试。';
+      ui.mistakesEmptyDescription.textContent = '再次点击上方的范围即可重试。';
       ui.mistakesEmpty.hidden = false;
     }
   }
@@ -1178,7 +1215,7 @@
   function reviewScopeName(scope) {
     if (scope.kind === 'bank') return bankDisplayName(scope.bankPath);
     if (scope.kind === 'category') return `${categoryLabel(scope.category)}错题`;
-    return '全部错题';
+    return mistakeLabels[scope.filter];
   }
 
   async function openMistakePractice(scope) {
@@ -1188,17 +1225,17 @@
       practiceReloading = true;
       if (ui.questionView.hidden) {
         updatePracticeControls();
-        showAttemptStatus('正在读取待复习的错题…');
+        showAttemptStatus('正在读取复习题目…');
       } else {
         renderQuestion();
       }
     } else {
-      showMistakesStatus('正在读取待复习的错题…');
+      showMistakesStatus('正在读取复习题目…');
     }
 
     let contents;
     try {
-      contents = await readMistakes();
+      contents = await readMistakes(scope.filter);
     } catch (error) {
       if (sequence !== requestSequence) return;
       practiceReloading = false;
@@ -1218,7 +1255,7 @@
     if (items.length === 0) {
       showWorkspace('mistakes');
       renderMistakeBook(contents);
-      showMistakesStatus('所选范围已没有待复习的错题。');
+      showMistakesStatus('所选范围内已没有符合条件的题目。');
       ui.mistakesTitle.focus();
       return;
     }
@@ -1327,6 +1364,17 @@
     finishSubmission(question, attempt, isCorrect);
   });
 
+  function dismissSettings(event) {
+    if (ui.settings.open && !ui.settings.contains(event.target)) ui.settings.open = false;
+  }
+  document.addEventListener('pointerdown', dismissSettings);
+  document.addEventListener('focusin', dismissSettings);
+  ui.settings.addEventListener('keydown', (event) => {
+    if (event.key !== 'Escape' || !ui.settings.open) return;
+    ui.settings.open = false;
+    ui.settings.querySelector('summary').focus();
+  });
+
   ui.autoNext.addEventListener('change', saveSettings);
   ui.shuffleQuestions.addEventListener('change', saveSettings);
   ui.shuffleOptions.addEventListener('change', () => {
@@ -1406,8 +1454,14 @@
     }
   }
 
-  ui.openMistakes.addEventListener('click', openMistakeBook);
-  ui.showBanks.addEventListener('click', backToBankPicker);
+  ui.openMistakes.addEventListener('click', () => openMistakeBook(workspace === 'mistakes' ? mistakeFilter : 'pending'));
+  for (const button of ui.mistakeFilters) {
+    button.addEventListener('click', () => openMistakeBook(button.dataset.scope));
+  }
+  ui.showBanks.addEventListener('click', () => {
+    if (workspace === 'banks') clearQuestionSearch();
+    backToBankPicker();
+  });
   ui.questionSearchForm.addEventListener('submit', searchQuestions);
   ui.questionSearchInput.addEventListener('input', () => {
     if (questionSearch && !ui.questionSearchInput.value.trim()) clearQuestionSearch();
@@ -1424,7 +1478,7 @@
       firstAdded.focus();
     }
   });
-  ui.reviewAllMistakes.addEventListener('click', () => openMistakePractice({ kind: 'all' }));
+  ui.reviewAllMistakes.addEventListener('click', () => openMistakePractice({ kind: 'all', filter: mistakeFilter }));
   ui.backToBanks.addEventListener('click', () => {
     if (practice.review) openMistakeBook();
     else backToBankPicker();

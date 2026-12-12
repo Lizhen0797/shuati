@@ -12,13 +12,11 @@
 </head>
 <body>
   <svg class="icon-library" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-    <symbol id="icon-book" viewBox="0 0 24 24">
-      <path d="M12 6.5a6.5 6.5 0 0 0-7-1.4L3 6v13l2-.9a6.5 6.5 0 0 1 7 1.4 6.5 6.5 0 0 1 7-1.4l2 .9V6l-2-.9a6.5 6.5 0 0 0-7 1.4Z"/>
-      <path d="M12 6.5v13M6.5 9l2.4.7M15.1 9.7l2.4-.7"/>
-    </symbol>
-    <symbol id="icon-file" viewBox="0 0 24 24">
-      <path d="M13 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V10Z"/>
-      <path d="M13 3v7h7M8 14h8M8 17h6"/>
+    <symbol id="icon-books" viewBox="0 0 24 24">
+      <rect x="3" y="4" width="4" height="16" rx="1"/>
+      <rect x="7" y="4" width="4" height="16" rx="1"/>
+      <path d="M3 8h4M3 16h8"/>
+      <rect x="14" y="4" width="4.5" height="16" rx="1" transform="rotate(-16 16 12)"/>
     </symbol>
     <symbol id="icon-folder" viewBox="0 0 24 24">
       <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2ZM3 11h18"/>
@@ -27,9 +25,18 @@
       <rect x="5" y="10" width="14" height="11" rx="2"/>
       <path d="M8 10V7a4 4 0 1 1 8 0v3m-4 5v2"/>
     </symbol>
-    <symbol id="icon-workspace" viewBox="0 0 24 24">
-      <rect x="3" y="5" width="18" height="14" rx="2"/>
-      <path d="M8 5v14m4-10h5m-5 4h3"/>
+    <symbol id="icon-settings" viewBox="0 0 24 24">
+      <path d="M3 7h4m5 0h9M3 17h9m5 0h4"/>
+      <circle cx="9.5" cy="7" r="2.5"/><circle cx="14.5" cy="17" r="2.5"/>
+    </symbol>
+    <symbol id="icon-grid" viewBox="0 0 24 24">
+      <rect x="3.5" y="3.5" width="6" height="6" rx="1"/>
+      <rect x="14.5" y="3.5" width="6" height="6" rx="1"/>
+      <rect x="3.5" y="14.5" width="6" height="6" rx="1"/>
+      <rect x="14.5" y="14.5" width="6" height="6" rx="1"/>
+    </symbol>
+    <symbol id="icon-arrow" viewBox="0 0 24 24">
+      <path d="M4 12h16m-7-7 7 7-7 7"/>
     </symbol>
     <symbol id="icon-reset" viewBox="0 0 24 24">
       <path d="M3 10a9 9 0 1 1 2 8m-2-8V5m0 5h5"/>
@@ -40,6 +47,25 @@
     <symbol id="icon-mistakes" viewBox="0 0 24 24">
       <path d="M5 5a2 2 0 0 1 2-2h12v18H7a2 2 0 0 1-2-2Zm0 13a2 2 0 0 1 2-2h12M9 7h6m-6 4h4"/>
     </symbol>
+    <symbol id="icon-today" viewBox="0 0 24 24">
+      <rect x="3" y="5" width="18" height="16" rx="3"/>
+      <path d="M7.5 3v4m9-4v4M3 10h18m-12 5 2 2 4-4"/>
+    </symbol>
+    <symbol id="icon-frequent" viewBox="0 0 24 24">
+      <path d="M12 22a8 8 0 0 0 8-8c0-3-1.5-5.5-3.5-7.5 0 2-1 3-2 3.5C15 6 13 3.5 10 2c.5 5-6 7-6 12a8 8 0 0 0 8 8Z"/>
+      <path d="M9 19a3 3 0 0 0 6 0c0-2-1-3-3-5-1 2-3 3-3 5Z"/>
+    </symbol>
+    <symbol id="icon-pending" viewBox="0 0 24 24">
+      <circle cx="12" cy="12" r="9"/>
+      <path d="M12 7v5l3.5 2"/>
+    </symbol>
+    <symbol id="icon-mastered" viewBox="0 0 24 24">
+      <circle cx="12" cy="12" r="9"/>
+      <path d="m8 12 2.7 2.7L16.5 9"/>
+    </symbol>
+    <symbol id="icon-history" viewBox="0 0 24 24">
+      <path d="M3 4v5h5M3.5 9a9 9 0 1 1 0 6M12 7v5l3 2"/>
+    </symbol>
     <symbol id="icon-add" viewBox="0 0 24 24">
       <path d="M12 5v14M5 12h14"/>
     </symbol>
@@ -47,111 +73,154 @@
       <circle cx="10.5" cy="10.5" r="5.75"/>
       <path d="m15 15 4.5 4.5"/>
     </symbol>
+    <g id="art-desk">
+      <path fill="#dfede4" d="M32 91C5 52 44 31 73 37c34 8 33-31 78-25 45 6 33 41 53 49 14 5 13 21 4 30Z"/>
+      <ellipse cx="118" cy="93" rx="100" ry="4.5" fill="#c4ddd1"/>
+      <g fill="#6aab92">
+        <path d="M57 91Q20 90 15 66q26-3 42 25M58 89Q33 58 46 42q24 15 12 47"/>
+        <path d="M171 90q4-37 25-44 1 27-25 44M174 91q18-24 39-20-6 18-39 20"/>
+      </g>
+      <path d="m31 75 25 16-6-31m134 24 15-7" fill="none" stroke="#347a64" stroke-width="1.4" stroke-linecap="round"/>
+      <path fill="#e5a83e" d="M28 32q1 8 7 9-6 1-7 9-2-8-8-9 6-1 8-9M197 19q1 7 6 8-5 1-6 8-1-7-6-8 5-1 6-8"/>
+      <circle cx="61" cy="18" r="2.5" fill="#75ad94"/>
+      <circle cx="208" cy="49" r="2" fill="#91beaa"/>
+    </g>
+    <symbol id="art-books" viewBox="0 0 228 110">
+      <use href="#art-desk"/>
+      <g stroke="#26594d" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <path fill="#29826c" d="M174 71H67a11 11 0 0 0 0 22h107Z"/>
+        <path fill="#fffbee" d="M174 75H84a7 7 0 0 0 0 14h90q-5-7 0-14Z"/>
+        <path stroke="#c7c6a9" d="M105 80h60m-42 4h41"/>
+        <path stroke="#94d0b4" d="M67 76v12"/>
+        <path fill="#f7c168" d="M48 51h104a10 10 0 0 1 0 20H48Z"/>
+        <path fill="#fffbee" d="M48 55h84a6 6 0 0 1 0 12H48q4-6 0-12Z"/>
+        <path stroke="#c7c6a9" d="M55 61h55"/>
+        <path stroke="#fff2be" d="M149 55v12"/>
+        <g transform="rotate(-8 76 51)">
+          <path fill="#83c5a2" d="M170 30H75a10.5 10.5 0 1 0 0 21h95Z"/>
+          <path fill="#fffbee" d="M170 34H95a6.5 6.5 0 0 0 0 13h75q-5-6 0-13Z"/>
+          <path stroke="#c7c6a9" d="M96 40h65"/>
+          <path fill="#ee9065" d="M119 40h11v21l-5.5-4-5.5 4Z"/>
+          <path stroke="#397e6a" d="M78 35v11"/>
+        </g>
+      </g>
+    </symbol>
+    <symbol id="art-notes" viewBox="0 0 228 110">
+      <use href="#art-desk"/>
+      <g stroke="#26594d" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <g transform="translate(85 16) skewX(-14)">
+          <rect x="-6" y="3" width="78" height="74" rx="6" fill="#2c8870"/>
+          <rect width="66" height="73" rx="5" fill="#fffcf2"/>
+          <path d="M11-4v10m14-10v10M39-4v10M53-4v10" stroke-width="3.6"/>
+          <path d="M27 23h27M27 40h22M27 57h25" stroke="#a3bfb0" stroke-width="2.6"/>
+          <path d="m10 22 4 4 6-8m-10 38 4 4 6-8" stroke="#268367" stroke-width="3" fill="none"/>
+          <path d="m11 36 7 7m0-7-7 7" stroke="#dc7651" stroke-width="3"/>
+        </g>
+        <g transform="translate(177 32) rotate(39)">
+          <rect x="-6" y="-6" width="12" height="16" rx="4" fill="#f6a280"/>
+          <path d="M-6 3H6v57H-6Z" fill="#f3bb52"/>
+          <path d="M-6 3H6v6H-6Z" fill="#fffbee"/>
+          <path d="M-6 60H6L0 74Z" fill="#ffe7ba"/>
+          <path d="M-2 70h4l-2 4Z" fill="#26594d"/>
+          <path d="M-2 12v45" stroke="#ffe5a3"/>
+        </g>
+      </g>
+    </symbol>
   </svg>
 
   <div class="app-shell">
-    <aside class="sidebar" aria-label="题库与练习设置">
-      <header class="brand">
-        <div class="brand-mark"><svg class="icon" aria-hidden="true"><use href="#icon-book"/></svg></div>
-        <div>
-          <div class="brand-name">逐题</div>
-          <div class="brand-caption">本地题库练习</div>
+    <header class="topbar">
+      <div class="topbar-inner">
+        <div class="brand">
+          <svg class="brand-mark" viewBox="0 0 40 40" aria-hidden="true">
+            <path fill="currentColor" d="M2 8Q2 4 6 5l10 3q4 1 4 5v22L5 31q-3-1-3-4ZM23 12q0-3 3-4l9-3q3-1 3 3v19q0 3-3 4l-12 4Z"/>
+            <path fill="#f6bc56" d="M28 2l6-2v14l-3-1-3 3z"/>
+            <path fill="none" stroke="#fff" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.3" d="m7.5 19 3.5 4 5-7"/>
+          </svg>
+          逐题
         </div>
-      </header>
-
-      <section id="bank-section" class="bank-section" aria-labelledby="bank-heading" hidden>
-        <h2 id="bank-heading" class="side-heading">当前题库</h2>
-        <div class="bank-card">
-          <div class="bank-icon"><svg class="icon" aria-hidden="true"><use href="#icon-file"/></svg></div>
-          <div class="bank-info">
-            <div id="bank-name"></div>
-            <div id="bank-source" hidden></div>
-            <div id="bank-meta"></div>
-          </div>
-        </div>
-        <button id="back-to-banks" class="button back-button" type="button">
-          <svg class="icon" aria-hidden="true"><use href="#icon-folder"/></svg>
+        <nav class="workspace-nav" id="workspace-nav" aria-label="主导航">
+          <button id="show-banks" type="button" aria-current="page">
+            <svg class="icon" aria-hidden="true"><use href="#icon-books"/></svg>我的题库
+          </button>
+          <button id="open-mistakes" type="button">
+            <svg class="icon" aria-hidden="true"><use href="#icon-mistakes"/></svg>错题本
+          </button>
+        </nav>
+        <button id="back-to-banks" class="button back-button" type="button" hidden>
+          <svg class="icon" aria-hidden="true"><use href="#icon-arrow"/></svg>
           <span id="back-to-banks-label">返回题库列表</span>
         </button>
-      </section>
-
-      <section id="settings-section" class="settings-section" aria-labelledby="settings-heading">
-        <h2 id="settings-heading" class="side-heading">练习设置</h2>
-        <div class="settings-list">
-          <label class="setting">
-            <span class="setting-copy">
-              <span id="auto-label" class="setting-label">自动下一题</span>
-              <span id="auto-description" class="setting-description">答对时立即继续</span>
-            </span>
-            <input id="auto-next" class="visually-hidden" type="checkbox" role="switch" aria-labelledby="auto-label" aria-describedby="auto-description">
-            <span class="switch-track" aria-hidden="true"></span>
-          </label>
-          <label class="setting">
-            <span class="setting-copy">
-              <span id="shuffle-questions-label" class="setting-label">题目乱序</span>
-              <span id="shuffle-questions-description" class="setting-description">新一轮开始时生效</span>
-            </span>
-            <input id="shuffle-questions" class="visually-hidden" type="checkbox" role="switch" aria-labelledby="shuffle-questions-label" aria-describedby="shuffle-questions-description">
-            <span class="switch-track" aria-hidden="true"></span>
-          </label>
-          <label class="setting">
-            <span class="setting-copy">
-              <span id="shuffle-label" class="setting-label">选项乱序</span>
-              <span id="shuffle-description" class="setting-description">打乱选择题选项</span>
-            </span>
-            <input id="shuffle-options" class="visually-hidden" type="checkbox" role="switch" aria-labelledby="shuffle-label" aria-describedby="shuffle-description">
-            <span class="switch-track" aria-hidden="true"></span>
-          </label>
+        <div class="topbar-actions">
+          <button id="reset-quiz" class="button reset-button" type="button" title="重新练习" hidden>
+            <svg class="icon" aria-hidden="true"><use href="#icon-reset"/></svg>
+            <span>重新练习</span>
+          </button>
+          <details id="settings-section" class="settings-section">
+            <summary class="button" title="练习设置">
+              <svg class="icon" aria-hidden="true"><use href="#icon-settings"/></svg>
+              <span>练习设置</span>
+            </summary>
+            <div class="settings-panel">
+              <div class="settings-list">
+                <label class="setting">
+                  <span class="setting-copy">
+                    <span id="auto-label" class="setting-label">自动下一题</span>
+                    <span id="auto-description" class="setting-description">答对时立即继续</span>
+                  </span>
+                  <input id="auto-next" class="visually-hidden" type="checkbox" role="switch" aria-labelledby="auto-label" aria-describedby="auto-description">
+                  <span class="switch-track" aria-hidden="true"></span>
+                </label>
+                <label class="setting">
+                  <span class="setting-copy">
+                    <span id="shuffle-questions-label" class="setting-label">题目乱序</span>
+                    <span id="shuffle-questions-description" class="setting-description">新一轮开始时生效</span>
+                  </span>
+                  <input id="shuffle-questions" class="visually-hidden" type="checkbox" role="switch" aria-labelledby="shuffle-questions-label" aria-describedby="shuffle-questions-description">
+                  <span class="switch-track" aria-hidden="true"></span>
+                </label>
+                <label class="setting">
+                  <span class="setting-copy">
+                    <span id="shuffle-label" class="setting-label">选项乱序</span>
+                    <span id="shuffle-description" class="setting-description">打乱选择题选项</span>
+                  </span>
+                  <input id="shuffle-options" class="visually-hidden" type="checkbox" role="switch" aria-labelledby="shuffle-label" aria-describedby="shuffle-description">
+                  <span class="switch-track" aria-hidden="true"></span>
+                </label>
+              </div>
+              <p class="privacy-note">
+                <svg class="icon" aria-hidden="true"><use href="#icon-lock"/></svg>
+                题库和进度保存在本机
+              </p>
+            </div>
+          </details>
         </div>
-      </section>
-
-      <footer class="privacy-note">
-        <svg class="icon" aria-hidden="true"><use href="#icon-lock"/></svg>
-        题库文件保存在这台设备
-      </footer>
-    </aside>
+      </div>
+    </header>
 
     <main class="workspace">
-      <header class="topbar">
-        <div class="workspace-title">
-          <svg class="icon" aria-hidden="true"><use href="#icon-workspace"/></svg>
-          <span id="workspace-title">题库</span>
-        </div>
-        <button id="open-mistakes" class="button reset-button mistakes-link" type="button">
-          <svg class="icon" aria-hidden="true"><use href="#icon-mistakes"/></svg>
-          错题本
-        </button>
-        <button id="show-banks" class="button reset-button" type="button" hidden>
-          <svg class="icon" aria-hidden="true"><use href="#icon-folder"/></svg>
-          返回题库
-        </button>
-        <button id="reset-quiz" class="button reset-button" type="button" hidden>
-          <svg class="icon" aria-hidden="true"><use href="#icon-reset"/></svg>
-          重新练习
-        </button>
-      </header>
-
       <section id="bank-picker-view" class="practice" aria-labelledby="picker-title">
-        <div class="picker-header library-header">
+        <header class="picker-header">
           <div>
             <h1 id="picker-title" tabindex="-1">我的题库</h1>
-            <p class="picker-description">「题库」目录里的 CSV 和 JSON 文件按首层文件夹分组。</p>
+            <p class="picker-description">展开分类，选择一套题开始练习。</p>
           </div>
+          <svg class="page-art" viewBox="0 0 228 110" aria-hidden="true"><use href="#art-books"/></svg>
+        </header>
+
+        <div class="library-tools">
+          <form id="question-search-form" class="question-search-form" role="search" aria-label="搜索所有题库">
+            <label class="visually-hidden" for="question-search-input">搜索所有题库的题干和选项</label>
+            <svg class="icon" aria-hidden="true"><use href="#icon-search"/></svg>
+            <input id="question-search-input" type="search" placeholder="搜索题干或选项" autocomplete="off">
+            <button id="clear-question-search" class="button" type="button" hidden>清除</button>
+            <button class="button search-button" type="submit">搜索</button>
+          </form>
           <button id="open-bank-editor" class="button primary-button" type="button">
             <svg class="icon" aria-hidden="true"><use href="#icon-add"/></svg>
             新建题库
           </button>
         </div>
-
-        <form id="question-search-form" class="question-search-form" role="search" aria-label="搜索所有题库">
-          <label class="visually-hidden" for="question-search-input">搜索所有题库的题干和选项</label>
-          <div class="question-search-field">
-            <svg class="icon" aria-hidden="true"><use href="#icon-search"/></svg>
-            <input id="question-search-input" type="search" placeholder="搜索所有题库" autocomplete="off">
-          </div>
-          <button class="button primary-button" type="submit">搜索</button>
-          <button id="clear-question-search" class="button navigation-button" type="button" hidden>清除</button>
-        </form>
 
         <section id="question-search-results" class="question-card" aria-labelledby="question-search-title" hidden>
           <header class="folder-header">
@@ -180,18 +249,44 @@
       </section>
 
       <section id="mistakes-view" class="practice" aria-labelledby="mistakes-title" hidden>
-        <div class="picker-header mistakes-header">
+        <header class="picker-header">
           <div>
             <h1 id="mistakes-title" tabindex="-1">错题本</h1>
-            <p class="picker-description">在错题复习中连续答对 <strong id="mistakes-threshold">2</strong> 次自动移出。再次答错后重新计数。</p>
+            <p class="picker-description">连续答对 <strong id="mistakes-threshold">2</strong> 次即掌握，答错重练。</p>
           </div>
-          <button id="review-all-mistakes" class="button primary-button" type="button" disabled>重刷全部错题</button>
+          <svg class="page-art" viewBox="0 0 228 110" aria-hidden="true"><use href="#art-notes"/></svg>
+        </header>
+
+        <div id="mistake-filters" role="group" aria-label="选择错题复习范围">
+          <button type="button" data-scope="today" aria-pressed="false" aria-controls="mistakes-panel">
+            <span>今日待复习</span><strong>—</strong><svg class="icon" aria-hidden="true"><use href="#icon-today"/></svg>
+          </button>
+          <button type="button" data-scope="frequent" aria-pressed="false" aria-controls="mistakes-panel">
+            <span>高频错题</span><strong>—</strong><svg class="icon" aria-hidden="true"><use href="#icon-frequent"/></svg>
+          </button>
+          <button type="button" data-scope="pending" aria-pressed="true" aria-controls="mistakes-panel">
+            <span>尚未掌握</span><strong>—</strong><svg class="icon" aria-hidden="true"><use href="#icon-pending"/></svg>
+          </button>
+          <button type="button" data-scope="mastered" aria-pressed="false" aria-controls="mistakes-panel">
+            <span>已掌握题目</span><strong>—</strong><svg class="icon" aria-hidden="true"><use href="#icon-mastered"/></svg>
+          </button>
+          <button type="button" data-scope="history" aria-pressed="false" aria-controls="mistakes-panel">
+            <span>全部历史错题</span><strong>—</strong><svg class="icon" aria-hidden="true"><use href="#icon-history"/></svg>
+          </button>
         </div>
 
-        <section class="question-card" aria-labelledby="mistakes-list-heading">
+        <section id="mistakes-panel" class="question-card" aria-labelledby="mistakes-list-heading">
           <header class="folder-header">
-            <h2 id="mistakes-list-heading">按分类复习</h2>
-            <span id="mistakes-count"></span>
+            <div>
+              <div class="mistakes-heading">
+                <h2 id="mistakes-list-heading">尚未掌握</h2>
+                <span id="mistakes-count" aria-live="polite"></span>
+              </div>
+              <p id="mistakes-description"></p>
+            </div>
+            <button id="review-all-mistakes" class="button primary-button" type="button" disabled>
+              开始复习<svg class="icon" aria-hidden="true"><use href="#icon-arrow"/></svg>
+            </button>
           </header>
           <div id="mistakes-status" role="status"></div>
           <div id="mistakes-empty" class="bank-empty" hidden>
@@ -204,16 +299,22 @@
       </section>
 
       <div id="practice-view" class="practice" hidden>
-        <section class="progress-section" aria-labelledby="progress-label">
-          <div class="progress-heading">
-            <h2 id="progress-label">练习进度</h2>
-            <div class="progress-actions">
-              <span id="progress-count"></span>
-              <button id="open-question-map" class="button navigation-button" type="button" aria-haspopup="dialog" aria-controls="question-map-dialog">题号一览</button>
+        <header id="bank-section" class="practice-heading">
+          <div>
+            <h1 id="bank-name" tabindex="-1"></h1>
+            <div class="bank-details">
+              <span id="bank-source" hidden></span>
+              <span id="bank-meta"></span>
             </div>
           </div>
-          <progress id="quiz-progress" aria-labelledby="progress-label" value="0" max="1"></progress>
-        </section>
+          <button id="open-question-map" class="button navigation-button" type="button" aria-haspopup="dialog" aria-controls="question-map-dialog">
+            <svg class="icon" aria-hidden="true"><use href="#icon-grid"/></svg>题号一览
+          </button>
+        </header>
+        <div class="progress-section">
+          <progress id="quiz-progress" aria-label="练习进度" value="0" max="1"></progress>
+          <span id="progress-count"></span>
+        </div>
 
         <div id="quick-result" class="quick-result" role="status" hidden>
           <svg class="icon" aria-hidden="true"><use href="#icon-check"/></svg>
@@ -254,18 +355,15 @@
                 </div>
               </div>
             </div>
-            <div class="card-footer">
+            <nav class="question-navigation" aria-label="题目导航">
+              <button id="prev-question" class="button navigation-button" type="button" disabled>上一题</button>
               <button id="submit-answer" class="button primary-button" type="submit" form="answer-form" disabled>
                 <svg class="icon" aria-hidden="true"><use href="#icon-check"/></svg>
                 <span id="submit-answer-label">提交答案</span>
               </button>
-            </div>
+              <button id="next-question" class="button navigation-button" type="button" disabled>下一题</button>
+            </nav>
           </article>
-
-          <nav class="question-navigation" aria-label="题目导航">
-            <button id="prev-question" class="button navigation-button" type="button" disabled>上一题</button>
-            <button id="next-question" class="button navigation-button" type="button" disabled>下一题</button>
-          </nav>
         </div>
 
         <section id="summary-view" class="question-card summary-card" aria-labelledby="summary-title" hidden>

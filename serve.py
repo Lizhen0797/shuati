@@ -116,7 +116,13 @@ class AppHandler(BaseHTTPRequestHandler):
             self.send_bank(target.query)
         elif target.path == "/api/mistakes":
             try:
-                data = self.server.mistake_book.list()
+                params = parse_qs(target.query, keep_blank_values=True, strict_parsing=True, max_num_fields=1)
+                if params and "scope" not in params:
+                    raise ValueError
+                data = self.server.mistake_book.list(params.get("scope", ["pending"])[0])
+            except ValueError:
+                self.send_json(HTTPStatus.BAD_REQUEST, {"error": "错题复习范围无效。"})
+                return
             except MistakeStorageError as error:
                 self.send_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": str(error)})
                 return

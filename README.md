@@ -10,7 +10,8 @@ I use Zhuti as a local quiz app for personal study. The source code was generate
 - Shuffle questions and answer options independently. Optional auto-advance moves on after a correct answer and pauses on mistakes.
 - View answers and explanations after submitting. Add or edit an explanation during practice and save it back to the original bank.
 - Correct a bank's answer key from the feedback panel, including while reviewing an earlier question in the round. Zhuti regrades the submitted choices and removes a missed question when the correction makes that attempt correct.
-- Review missed questions by bank, by category, or all together. A missed question leaves the review list after two consecutive correct answers in review mode.
+- Filter the mistake book by due today, frequent mistakes, not yet mastered, mastered, or full history. Review the entire selection, one category, or one bank. Questions missed at least twice count as frequent, including mastered questions.
+- Newly missed questions are due immediately. After one correct review, the next review is due tomorrow. You can also review early. Two consecutive correct reviews mark a question as mastered. Missing it again puts it back on today's list without losing its history.
 - Create banks and add questions from the browser.
 
 ## Getting started
@@ -28,6 +29,8 @@ mkdir -p "data/题库" "data/错题本"
 Open the address printed in the terminal if the browser does not open automatically. Press `Ctrl+C` to stop the local server.
 
 To use an existing data directory, set `data_root` in `config.json` to the parent of `题库/` and `错题本/`. Relative paths are resolved from the project directory. `ZHUTI_DATA_ROOT` can override the configured path for a single run.
+
+Use the top navigation to switch between `我的题库` (Question banks) and `错题本` (Mistake book). Open `练习设置` (Practice settings) with the sliders button at the top right to adjust auto-advance and shuffling.
 
 ## Question banks
 
@@ -59,3 +62,5 @@ true-false,A square has four sides.,,,,true,
 ```
 
 Review progress is written to JSON files in `错题本/`. Back up both data folders to keep your banks, explanations, and review progress together.
+
+The app reads version 1 review files and writes version 2 on the next change to each bank. Existing questions keep their streak, start with one recorded mistake, and are due immediately. Earlier versions discarded mastered questions, so those older entries cannot be recovered.

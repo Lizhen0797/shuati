@@ -6,12 +6,15 @@ import re
 import tempfile
 import unicodedata
 from contextlib import closing, contextmanager
+from datetime import date, timedelta
 from pathlib import Path, PurePosixPath
 from uuid import UUID
 
 
 MASTERY_THRESHOLD = 2
-TEXT_VERSION = 1
+FREQUENT_THRESHOLD = 2
+REVIEW_SCOPES = ("today", "frequent", "pending", "mastered", "history")
+TEXT_VERSION = 2
 RECEIPT_STATUSES = {"added", "reset", "progress", "removed", "unchanged"}
 SUITE_FILENAME = re.compile(r"错题\.(?:csv|json)\.json", re.IGNORECASE)
 AGGREGATE_FILENAME = "错题本.json"
@@ -127,13 +130,14 @@ def validate_receipts(receipts):
             or result["streak"] < 0
             or type(result.get("threshold")) is not int
             or result["threshold"] < 1
+            or ("wrongCount" in result and (type(result["wrongCount"]) is not int or result["wrongCount"] < 1))
         ):
             raise ValueError("提交回执格式无效。")
     return receipts
 
 
 def validate_version(data):
-    if not isinstance(data, dict) or type(data.get("version")) is not int or data["version"] != TEXT_VERSION:
+    if not isinstance(data, dict) or type(data.get("version")) is not int or data["version"] not in (1, TEXT_VERSION):
         raise ValueError("错题本版本不受支持。")
 
 
@@ -151,8 +155,37 @@ def validate_state(data):
         key = (bank_path, question_key(question))
         if key in items:
             raise ValueError("同一题库中存在重复的错题。")
-        items[key] = {"bankPath": bank_path, "question": question, "streak": item["streak"]}
+        # Version 1 only kept pending snapshots, without counts or review dates.
+        wrong_count = 1 if data["version"] == 1 else item.get("wrongCount")
+        due = None if data["version"] == 1 else item.get("nextReviewDate")
+        if type(wrong_count) is not int or wrong_count < 1:
+            raise ValueError("累计答错次数无效。")
+        if due is not None and (not isinstance(due, str) or date.fromisoformat(due).isoformat() != due):
+            raise ValueError("下次复习日期无效。")
+        items[key] = {
+            "bankPath": bank_path, "question": question, "streak": item["streak"],
+            "wrongCount": wrong_count, "nextReviewDate": due,
+        }
     return items, validate_receipts(data.get("receipts"))
+
+
+def wrong_item(bank_path, question, wrong_count):
+    return {
+        "bankPath": bank_path, "question": question, "streak": 0,
+        "wrongCount": wrong_count, "nextReviewDate": date.today().isoformat(),
+    }
+
+
+def review_scopes(item, today):
+    yield "history"
+    if item["wrongCount"] >= FREQUENT_THRESHOLD:
+        yield "frequent"
+    if item["streak"] >= MASTERY_THRESHOLD:
+        yield "mastered"
+    else:
+        yield "pending"
+        if item["nextReviewDate"] is None or item["nextReviewDate"] <= today:
+            yield "today"
 
 
 def directory_name(part):
@@ -221,7 +254,7 @@ class MistakeBook:
                     attempt_id: json.loads(result)
                     for attempt_id, result in connection.execute("SELECT attempt_id, result FROM attempt_receipts")
                 }
-            return validate_state({"version": TEXT_VERSION, "items": items, "receipts": receipts})
+            return validate_state({"version": 1, "items": items, "receipts": receipts})
         except (OSError, sqlite3.Error, ValueError, TypeError, RecursionError) as error:
             raise MistakeStorageError("无法将旧版错题本转换为文本文件。") from error
 
@@ -316,18 +349,30 @@ class MistakeBook:
             "receipts": receipts,
         })
 
-    def list(self):
+    def list(self, scope="pending"):
+        if scope not in REVIEW_SCOPES:
+            raise ValueError("错题复习范围无效。")
+        counts = dict.fromkeys(REVIEW_SCOPES, 0)
+        items = []
         with self.locked():
             self.migration_receipts()
-            items = []
+            today = date.today().isoformat()
             for path in self.files():
                 if SUITE_FILENAME.fullmatch(path.name):
                     suite_items, _ = self.load_suite(path)
-                    items.extend(suite_items.values())
-        ordered = sorted(items, key=lambda item: (item["bankPath"].casefold(), item["bankPath"]))
+                    for item in suite_items.values():
+                        for name in review_scopes(item, today):
+                            counts[name] += 1
+                            if name == scope:
+                                items.append(item)
+        items.sort(key=lambda item: (item["bankPath"].casefold(), item["bankPath"]))
+        if scope == "frequent":
+            items.sort(key=lambda item: item["wrongCount"], reverse=True)
         return {
             "threshold": MASTERY_THRESHOLD,
-            "items": ordered,
+            "frequentThreshold": FREQUENT_THRESHOLD,
+            "counts": counts,
+            "items": items,
         }
 
     def update_explanation(self, bank_path, question, explanation):
@@ -360,8 +405,13 @@ class MistakeBook:
                     status = "removed"
             else:
                 old_item = items.pop(old_key, None)
-                status = "reset" if old_item is not None or new_key in items else "added"
-                items[new_key] = {"bankPath": bank_path, "question": corrected, "streak": 0}
+                existing = items.get(new_key)
+                status = "reset" if old_item is not None or existing is not None else "added"
+                # An attempt that was already wrong was counted before the correction.
+                wrong_count = sum(item["wrongCount"] for item in (old_item, existing) if item is not None)
+                if was_correct or old_item is None:
+                    wrong_count += 1
+                items[new_key] = wrong_item(bank_path, corrected, wrong_count)
 
             with save_source():
                 if status != "unchanged":
@@ -389,19 +439,23 @@ class MistakeBook:
             status = "unchanged"
 
             if not correct:
-                items[key] = {"bankPath": bank_path, "question": question, "streak": 0}
-                status = "added" if previous is None else "reset"
+                wrong_count = previous["wrongCount"] + 1 if previous else 1
+                items[key] = wrong_item(bank_path, question, wrong_count)
+                status = "added" if previous is None or streak >= MASTERY_THRESHOLD else "reset"
                 streak = 0
-            elif review and previous is not None:
+            elif review and previous is not None and streak < MASTERY_THRESHOLD:
                 streak += 1
+                previous["streak"] = streak
                 if streak >= MASTERY_THRESHOLD:
-                    del items[key]
+                    previous["nextReviewDate"] = None
                     status = "removed"
                 else:
-                    previous["streak"] = streak
+                    previous["nextReviewDate"] = (date.today() + timedelta(days=1)).isoformat()
                     status = "progress"
 
             result = {"status": status, "streak": streak, "threshold": MASTERY_THRESHOLD}
+            if key in items:
+                result["wrongCount"] = items[key]["wrongCount"]
             receipts[attempt_id] = result
             self.save_suite(path, bank_path, items, receipts)
             return result
